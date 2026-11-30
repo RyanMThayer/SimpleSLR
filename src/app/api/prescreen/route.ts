@@ -181,7 +181,7 @@ export async function POST(req: Request) {
   const secondApiKey = body?.secondApiKey?.trim() || null;
   const partner = secondApiKey ? partnerModelFor(model) : null;
 
-  // Project-level AI switch (migration 0026). select("*") so a database
+  // Project-level AI switch (migration 0027). select("*") so a database
   // without the column still works and reads as on.
   const { data: aiProj } = await supabase
     .from("projects")

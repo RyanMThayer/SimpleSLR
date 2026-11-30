@@ -7,22 +7,22 @@ import { createClient } from "@/lib/supabase/client";
 import { parseEmails } from "@/lib/projectSettings";
 
 /**
- * Optional review modules shown on the setup screen. A module with
- * available: false renders as a disabled "coming soon" switch; when a
- * module ships, flip it on and give it a project column to write.
+ * Optional review modules shown on the setup screen. Each writes one
+ * boolean project column, saved separately so a database that lacks
+ * the column (its migration not yet run) only loses that one setting.
  */
 const OPTIONAL_MODULES: {
-  key: string;
+  column: string;
   title: string;
   description: string;
-  available: boolean;
+  migration: string;
 }[] = [
   {
-    key: "appraisal",
+    column: "appraisal_enabled",
     title: "Source quality appraisal",
     description:
-      "Rate the quality of each included study with a short checklist, so the report can show how much weight each source carries.",
-    available: false,
+      "Rate the quality of each included study against a checklist, so the report can show how much weight each source carries.",
+    migration: "0026_appraisal_toggle.sql",
   },
 ];
 
@@ -44,6 +44,9 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
   const [emails, setEmails] = useState<string[]>([]);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [opinions, setOpinions] = useState<1 | 2>(1);
+
+  // Optional modules, keyed by project column; all off by default.
+  const [modules, setModules] = useState<Record<string, boolean>>({});
 
   // Submit
   const [step, setStep] = useState<Step>("form");
@@ -92,7 +95,7 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
     const out: string[] = [];
 
     // Settings. The base fields exist since 0001/0017; description and
-    // ai_enabled need 0026, so retry without them if that has not run.
+    // ai_enabled need 0027, so retry without them if that has not run.
     const base: Record<string, unknown> = {
       research_objective: objective.trim() || null,
       required_opinions_ta: opinions,
@@ -112,11 +115,24 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
           .update(base)
           .eq("id", newId);
         out.push(
-          "The description and the AI setting were not saved because the database needs migration 0026_project_setup.sql. Run it in the Supabase SQL Editor, then set them in Project settings."
+          "The description and the AI setting were not saved because the database needs migration 0027_project_setup.sql. Run it in the Supabase SQL Editor, then set them in Project settings."
         );
         if (retryErr) out.push(`Some settings were not saved: ${retryErr.message}`);
       } else {
         out.push(`Some settings were not saved: ${upErr.message}`);
+      }
+    }
+
+    for (const m of OPTIONAL_MODULES) {
+      if (!modules[m.column]) continue;
+      const { error: modErr } = await supabase
+        .from("projects")
+        .update({ [m.column]: true })
+        .eq("id", newId);
+      if (modErr) {
+        out.push(
+          `${m.title} was not turned on (${modErr.message}). If the database needs migration ${m.migration}, run it in the Supabase SQL Editor, then turn it on in Project settings.`
+        );
       }
     }
 
@@ -248,6 +264,7 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
             onChange={setAi}
             disabled={busy}
             label={ai ? "AI features on" : "AI features off"}
+            ariaLabel="AI features"
           />
           <p className="text-sm text-zinc-600 dark:text-zinc-300">
             {ai
@@ -338,19 +355,20 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
         <section className={cardCls} aria-labelledby="setup-modules">
           <SectionTitle id="setup-modules" n={4} title="Optional modules" />
           {OPTIONAL_MODULES.map((m) => (
-            <div key={m.key} className="flex items-start justify-between gap-4">
+            <div key={m.column} className="flex items-start justify-between gap-4">
               <div>
                 <p className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
                   {m.title}
-                  {!m.available && (
-                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-normal text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                      Coming soon
-                    </span>
-                  )}
                 </p>
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">{m.description}</p>
               </div>
-              <Toggle checked={false} onChange={() => {}} disabled label="" />
+              <Toggle
+                checked={!!modules[m.column]}
+                onChange={(v) => setModules((cur) => ({ ...cur, [m.column]: v }))}
+                disabled={busy}
+                label=""
+                ariaLabel={m.title}
+              />
             </div>
           ))}
         </section>
@@ -393,11 +411,13 @@ function Toggle({
   onChange,
   disabled,
   label,
+  ariaLabel,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
   label: string;
+  ariaLabel?: string;
 }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-3 text-sm font-medium text-zinc-800 has-[:disabled]:opacity-50 dark:text-zinc-200">
@@ -405,7 +425,7 @@ function Toggle({
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={label || undefined}
+        aria-label={ariaLabel ?? label}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-11 cursor-pointer rounded-full transition-colors disabled:cursor-not-allowed ${

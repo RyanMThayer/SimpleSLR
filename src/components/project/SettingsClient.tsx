@@ -16,7 +16,7 @@ export default function SettingsClient({
 }) {
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description ?? "");
-  // AI on/off for the whole project (migration 0026).
+  // AI on/off for the whole project (migration 0027).
   const [ai, setAi] = useState(aiEnabled(project));
   const [savingAi, setSavingAi] = useState(false);
   const [aiMsg, setAiMsg] = useState<string | null>(null);
@@ -84,7 +84,7 @@ export default function SettingsClient({
     if (upErr) {
       setError(
         upErr.message.includes("ai_enabled")
-          ? "Run supabase/migrations/0026_project_setup.sql in the Supabase SQL Editor first, then try again."
+          ? "Run supabase/migrations/0027_project_setup.sql in the Supabase SQL Editor first, then try again."
           : upErr.message
       );
       return;
@@ -109,7 +109,7 @@ export default function SettingsClient({
     if (upErr) {
       setError(
         upErr.message.includes("description")
-          ? "Run supabase/migrations/0026_project_setup.sql in the Supabase SQL Editor first, then save again."
+          ? "Run supabase/migrations/0027_project_setup.sql in the Supabase SQL Editor first, then save again."
           : upErr.message
       );
       return;

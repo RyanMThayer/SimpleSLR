@@ -208,7 +208,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "bad request" }, { status: 400 });
   }
 
-  // Project-level AI switch (migration 0026). select("*") so a database
+  // Project-level AI switch (migration 0027). select("*") so a database
   // without the column still works and reads as on.
   const { data: aiProj } = await supabase
     .from("projects")

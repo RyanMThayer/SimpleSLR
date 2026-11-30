@@ -3,7 +3,7 @@ import type { Project } from "@/lib/types";
 /**
  * AI features (the AI prescreen and the AI pass) are on unless the
  * project explicitly turned them off. A missing column (before
- * migration 0026) reads as on, so older databases keep working.
+ * migration 0027) reads as on, so older databases keep working.
  */
 export function aiEnabled(project: Pick<Project, "ai_enabled"> | null | undefined): boolean {
   return project?.ai_enabled !== false;
