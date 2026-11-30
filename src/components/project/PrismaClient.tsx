@@ -49,6 +49,9 @@ import {
 import { systemPrompt as aipassSystemPrompt, vocabBlock } from "@/lib/aipass";
 import PromptDisclosure from "@/components/project/PromptDisclosure";
 import type {
+  AppraisalJudgment,
+  AppraisalNote,
+  AppraisalQuestion,
   ExclusionReason,
   ImportBatch,
   Profile,
@@ -58,6 +61,14 @@ import type {
   ScreeningDecision,
   ScreeningResolution,
 } from "@/lib/types";
+import {
+  VERDICT_SCORE,
+  buildAppraisalRows,
+  formatScore,
+  isScored,
+  presetForInstrument,
+  verdictGlyph,
+} from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
 
 type Data = {
@@ -77,6 +88,9 @@ type Data = {
   databases: ProjectDatabase[];
   batches: ImportBatch[];
   profiles: Map<string, Profile>;
+  appraisalQuestions: AppraisalQuestion[];
+  appraisalJudgments: AppraisalJudgment[];
+  appraisalNotes: AppraisalNote[];
 };
 
 /** One PRISMA 2020 arm: via databases, or via other methods (snowballing). */
@@ -822,6 +836,27 @@ export default function PrismaClient({ project }: { project: Project }) {
           .select("id", { count: "exact", head: true })
           .eq("project_id", project.id),
       ]);
+      // Appraisal tables arrive with migration 0025; before that the
+      // queries error and appraisal simply stays empty.
+      let appraisalQuestions: AppraisalQuestion[] = [];
+      let appraisalJudgments: AppraisalJudgment[] = [];
+      let appraisalNotes: AppraisalNote[] = [];
+      try {
+        [appraisalQuestions, appraisalJudgments, appraisalNotes] =
+          await Promise.all([
+            fetchPaged<AppraisalQuestion>((f, t) =>
+              supabase.from("appraisal_questions").select("*").eq("project_id", project.id).order("position").order("created_at").range(f, t)
+            ),
+            fetchPaged<AppraisalJudgment>((f, t) =>
+              supabase.from("appraisal_judgments").select("*").eq("project_id", project.id).order("updated_at").range(f, t)
+            ),
+            fetchPaged<AppraisalNote>((f, t) =>
+              supabase.from("appraisal_notes").select("*").eq("project_id", project.id).order("updated_at").range(f, t)
+            ),
+          ]);
+      } catch {
+        // Pre-migration; leave empty.
+      }
       const d: Data = {
         records,
         decisions,
@@ -835,6 +870,9 @@ export default function PrismaClient({ project }: { project: Project }) {
         databases,
         batches,
         profiles,
+        appraisalQuestions,
+        appraisalJudgments,
+        appraisalNotes,
       };
       setData(d);
       setCounts(computeCounts(d));
@@ -919,6 +957,79 @@ export default function PrismaClient({ project }: { project: Project }) {
       `${base}-included-${which === "ta" ? "title-abstract" : "full-text"}.bib`,
       buildBibtex(recs),
       "application/x-bibtex"
+    );
+  }
+
+  function exportAppraisalCsv() {
+    if (!data || !counts || !appraisalRows) return;
+    const qs = data.appraisalQuestions;
+    const recById = new Map(data.records.map((r) => [r.id, r]));
+    const name = (uid: string | null) =>
+      uid === null
+        ? "team"
+        : (data.profiles.get(uid)?.display_name ??
+          data.profiles.get(uid)?.email ??
+          "Deleted user");
+    // One row per (study, appraiser): shared mode has the single
+    // "team" appraiser. Blinded studies are exported too; the CSV is
+    // the team's own working data, not the public table.
+    const byRecAppraiser = new Map<string, Map<string, AppraisalJudgment[]>>();
+    for (const j of data.appraisalJudgments) {
+      if (!counts.ftRecordIds.has(j.record_id)) continue;
+      const key = j.appraiser_id ?? "__team__";
+      const rec = byRecAppraiser.get(j.record_id) ?? new Map();
+      rec.set(key, [...(rec.get(key) ?? []), j]);
+      byRecAppraiser.set(j.record_id, rec);
+    }
+    const noteFor = (recordId: string, key: string) =>
+      data.appraisalNotes.find(
+        (n) =>
+          n.record_id === recordId &&
+          (key === "__team__" ? n.appraiser_id === null : n.appraiser_id === key)
+      )?.note ?? "";
+    const rows: (string | number | null)[][] = [];
+    for (const [recordId, byAppraiser] of byRecAppraiser) {
+      const rec = recById.get(recordId);
+      if (!rec) continue;
+      for (const [key, js] of byAppraiser) {
+        const byQ = new Map(js.map((j) => [j.question_id, j.verdict]));
+        let sc = 0;
+        let mx = 0;
+        for (const v of byQ.values()) {
+          const pts = VERDICT_SCORE[v];
+          if (pts === null) continue;
+          sc += pts;
+          mx += 1;
+        }
+        rows.push([
+          rec.title,
+          rec.authors,
+          rec.year,
+          rec.doi,
+          name(key === "__team__" ? null : key),
+          ...qs.map((q) => byQ.get(q.id) ?? ""),
+          ...(appraisalScored ? [mx > 0 ? `${sc}/${mx}` : ""] : []),
+          noteFor(recordId, key),
+        ]);
+      }
+    }
+    rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    downloadFile(
+      `${base}-appraisal.csv`,
+      buildCsv(
+        [
+          "title",
+          "authors",
+          "year",
+          "doi",
+          "appraiser",
+          ...qs.map((q) => q.label),
+          ...(appraisalScored ? ["quality score"] : []),
+          "note",
+        ],
+        rows
+      ),
+      "text/csv"
     );
   }
 
@@ -1194,6 +1305,25 @@ export default function PrismaClient({ project }: { project: Project }) {
       }
     : null;
 
+  // Appraisal summary over the included set; blinding and mode
+  // discipline live in buildAppraisalRows.
+  const appraisalIndependent = project.appraisal_independent === true;
+  const appraisalScored = isScored(project.appraisal_instrument);
+  const appraisalRows =
+    project.appraisal_enabled === true &&
+    data &&
+    counts &&
+    data.appraisalQuestions.length > 0
+      ? buildAppraisalRows({
+          questions: data.appraisalQuestions,
+          judgments: data.appraisalJudgments.filter((j) =>
+            counts.ftRecordIds.has(j.record_id)
+          ),
+          independent: appraisalIndependent,
+          memberCount: data.profiles.size,
+        })
+      : null;
+
   const factSheet =
     counts && data
       ? buildPrismaFactSheet({
@@ -1210,6 +1340,16 @@ export default function PrismaClient({ project }: { project: Project }) {
           reasonLabels: (data.reasons ?? []).map((r) => r.label),
           reliability: reliability ?? undefined,
           picot: project.picot ?? null,
+          appraisal: appraisalRows
+            ? {
+                instrument: project.appraisal_instrument ?? null,
+                independent: appraisalIndependent,
+                scored: appraisalScored,
+                questionCount: data.appraisalQuestions.length,
+                appraised: appraisalRows.size,
+                included: counts.ftIncluded,
+              }
+            : null,
         })
       : null;
 
@@ -1427,6 +1567,132 @@ export default function PrismaClient({ project }: { project: Project }) {
             </table>
           </section>
 
+          {appraisalRows && appraisalRows.size > 0 && (
+            <section className={section}>
+              <h2 className="mb-1 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                Critical appraisal
+              </h2>
+              <p className="mb-3 text-sm text-zinc-600 print:hidden dark:text-zinc-400">
+                {project.appraisal_instrument
+                  ? `Instrument: ${project.appraisal_instrument}. `
+                  : ""}
+                Judgments per included study
+                {appraisalIndependent
+                  ? ", one appraisal per reviewer; cells with more than one verdict mark disagreement, and a study stays hidden until enough reviewers finished"
+                  : ", one shared team appraisal"}
+                . Appraisal is descriptive and never changes the
+                selection counts above.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-300 text-left dark:border-zinc-700">
+                      <th className="py-1.5 pr-3 font-medium text-zinc-500 dark:text-zinc-400">
+                        Study
+                      </th>
+                      {data.appraisalQuestions.map((q, i) => (
+                        <th
+                          key={q.id}
+                          title={q.label}
+                          className="px-2 py-1.5 text-center font-medium text-zinc-500 dark:text-zinc-400"
+                        >
+                          Q{i + 1}
+                        </th>
+                      ))}
+                      {appraisalScored && (
+                        <th
+                          title="Kitchenham and Charters score: Yes 1, Partly 0.5, No and Unclear 0, n/a left out"
+                          className="px-2 py-1.5 text-center font-medium text-zinc-500 dark:text-zinc-400"
+                        >
+                          Score
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.records
+                      .filter((r) => appraisalRows.has(r.id))
+                      .sort((a, b) => a.title.localeCompare(b.title))
+                      .map((r) => {
+                        const row = appraisalRows.get(r.id)!;
+                        return (
+                          <tr
+                            key={r.id}
+                            className="border-b border-zinc-100 dark:border-zinc-800"
+                          >
+                            <td className="max-w-[26rem] truncate py-1.5 pr-3 text-zinc-800 dark:text-zinc-200">
+                              {r.title}
+                            </td>
+                            {row.blinded ? (
+                              <td
+                                colSpan={
+                                  data.appraisalQuestions.length +
+                                  (appraisalScored ? 1 : 0)
+                                }
+                                className="px-2 py-1.5 text-center text-xs italic text-zinc-500 dark:text-zinc-400"
+                              >
+                                in progress ({row.completeSets} complete{" "}
+                                {row.completeSets === 1
+                                  ? "appraisal"
+                                  : "appraisals"}
+                                )
+                              </td>
+                            ) : (
+                              row.cells.map((cell, i) => (
+                                <td
+                                  key={i}
+                                  className={`px-2 py-1.5 text-center font-mono text-xs tabular-nums ${
+                                    cell?.disagreement
+                                      ? "bg-amber-50 font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                      : "text-zinc-700 dark:text-zinc-300"
+                                  }`}
+                                  title={
+                                    cell?.disagreement
+                                      ? "Reviewers disagree"
+                                      : undefined
+                                  }
+                                >
+                                  {cell
+                                    ? cell.verdicts.map(verdictGlyph).join("/")
+                                    : "—"}
+                                </td>
+                              ))
+                            )}
+                            {!row.blinded && appraisalScored && (
+                              <td
+                                className="px-2 py-1.5 text-center font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200"
+                                title={
+                                  row.score
+                                    ? undefined
+                                    : "Resolve reviewer disagreements to score"
+                                }
+                              >
+                                {row.score ? formatScore(row.score) : "—"}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-2 flex flex-col gap-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {data.appraisalQuestions.map((q, i) => (
+                  <p key={q.id}>
+                    Q{i + 1}: {q.label}
+                  </p>
+                ))}
+                <p className="mt-1">
+                  Y yes · P partly · N no · ? unclear · n/a not
+                  applicable.
+                  {appraisalScored &&
+                    " Score follows Kitchenham and Charters (2007): Yes 1, Partly 0.5, No and Unclear 0, out of the questions that apply."}{" "}
+                  Study notes are included in the CSV export below.
+                </p>
+              </div>
+            </section>
+          )}
+
           <section className={`${section} print:hidden`}>
             <h2 className="mb-1 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
               Exports
@@ -1477,6 +1743,11 @@ export default function PrismaClient({ project }: { project: Project }) {
               <button onClick={exportLogCsv} className={exportBtn}>
                 Screening log (CSV)
               </button>
+              {appraisalRows && appraisalRows.size > 0 && (
+                <button onClick={exportAppraisalCsv} className={exportBtn}>
+                  Appraisal ({appraisalRows.size})
+                </button>
+              )}
             </div>
           </section>
 
@@ -1627,6 +1898,41 @@ export default function PrismaClient({ project }: { project: Project }) {
                       prompts={aipassPrompts}
                     />
                   )}
+                </div>
+              )}
+              {appraisalRows && appraisalRows.size > 0 && (
+                <div>
+                  <h3 className="font-serif font-semibold text-zinc-900 dark:text-zinc-50">
+                    Critical appraisal
+                  </h3>
+                  <p>
+                    Following Kitchenham and Charters (2007, section
+                    6.3), each study read in full is assessed against a
+                    quality checklist
+                    {project.appraisal_instrument
+                      ? ` (${project.appraisal_instrument})`
+                      : " defined by the team (name and cite the instrument it was adapted from)"}
+                    , each question answered yes, partly, no, unclear or
+                    not applicable.{" "}
+                    {appraisalScored
+                      ? "Answers are scored 1, 0.5 and 0 (unclear counts as 0, not applicable is left out) and reported as a score per study."
+                      : "No overall score is computed, as the instrument advises; each criterion is reported."}{" "}
+                    {appraisalIndependent
+                      ? "Reviewers appraise independently; disagreements are shown side by side and resolved by discussion before a study is scored, and a study's judgments appear only once enough reviewers have finished."
+                      : "The team records one shared appraisal per study."}{" "}
+                    Quality is used to interpret and weigh the
+                    findings, not to change which studies were
+                    selected, so the selection counts above are
+                    unaffected.
+                  </p>
+                  <Sources
+                    projectId={project.id}
+                    ids={[
+                      "page2021",
+                      ...(presetForInstrument(project.appraisal_instrument)
+                        ?.refIds ?? ["kitchenham2007"]),
+                    ]}
+                  />
                 </div>
               )}
               <div>

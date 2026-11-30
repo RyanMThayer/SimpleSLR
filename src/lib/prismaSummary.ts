@@ -71,6 +71,16 @@ export type FactSheetInput = {
   };
   /** Optional PICOT framing of the research question. */
   picot?: Partial<PicotFrame> | null;
+  /** Critical appraisal usage, when the review appraised anything. */
+  appraisal?: {
+    instrument: string | null;
+    independent: boolean;
+    /** Kitchenham and Charters scoring shown per study. */
+    scored?: boolean;
+    questionCount: number;
+    appraised: number;
+    included: number;
+  } | null;
 };
 
 export type FactRow = { label: string; value: string };
@@ -348,6 +358,43 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
     title: "Selection process",
     rows: selRows,
   });
+
+  // ------------------------------------------------------------------
+  // Item 11: critical appraisal, only when the review used it.
+  // ------------------------------------------------------------------
+  const ap = input.appraisal;
+  if (ap && ap.questionCount > 0 && ap.appraised > 0) {
+    sections.push({
+      item: "Item 11",
+      title: "Critical appraisal",
+      rows: [
+        {
+          label: "Instrument",
+          value: ap.instrument?.trim() || "team-defined question list",
+        },
+        {
+          label: "Mode",
+          value: ap.independent
+            ? "independent, one appraisal per reviewer"
+            : "one shared team appraisal per study",
+        },
+        { label: "Questions", value: String(ap.questionCount) },
+        ...(ap.scored
+          ? [
+              {
+                label: "Scoring",
+                value:
+                  "yes 1, partly 0.5, no and unclear 0 (Kitchenham and Charters 2007)",
+              },
+            ]
+          : []),
+        {
+          label: "Studies appraised",
+          value: `${ap.appraised} of ${plural(ap.included, "included study", "included studies")}`,
+        },
+      ],
+    });
+  }
 
   // ------------------------------------------------------------------
   // Item 16a: study selection results, per arm.

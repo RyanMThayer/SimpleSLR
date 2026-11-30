@@ -38,6 +38,16 @@ export default function SettingsClient({
   const [savingReq, setSavingReq] = useState(false);
   const [reqMsg, setReqMsg] = useState<string | null>(null);
   const independent = reqTa > 1 || reqFt > 1;
+  // Quality appraisal: on/off (migration 0026) and shared vs one set
+  // per reviewer (migration 0025).
+  const [appraisalOn, setAppraisalOn] = useState(
+    project.appraisal_enabled === true
+  );
+  const [appraisalInd, setAppraisalInd] = useState(
+    project.appraisal_independent === true
+  );
+  const [savingAppraisal, setSavingAppraisal] = useState(false);
+  const [appraisalMsg, setAppraisalMsg] = useState<string | null>(null);
 
   async function saveOpinions(nextTa: number, nextFt: number) {
     setSavingReq(true);
@@ -63,6 +73,36 @@ export default function SettingsClient({
     setReqTa(nextTa);
     setReqFt(nextFt);
     setReqMsg("Saved. Screening queues follow the new rule on next load.");
+  }
+
+  async function saveAppraisal(
+    patch: { appraisal_enabled?: boolean; appraisal_independent?: boolean },
+    done: string
+  ) {
+    setSavingAppraisal(true);
+    setAppraisalMsg(null);
+    setError(null);
+    const supabase = createClient();
+    const { error: upErr } = await supabase
+      .from("projects")
+      .update(patch)
+      .eq("id", project.id);
+    setSavingAppraisal(false);
+    if (upErr) {
+      setError(
+        upErr.message.includes("appraisal_")
+          ? "Run supabase/migrations/0025_appraisal.sql and 0026_appraisal_toggle.sql in the Supabase SQL Editor first, then save again."
+          : upErr.message
+      );
+      return;
+    }
+    if (patch.appraisal_enabled !== undefined) {
+      setAppraisalOn(patch.appraisal_enabled);
+    }
+    if (patch.appraisal_independent !== undefined) {
+      setAppraisalInd(patch.appraisal_independent);
+    }
+    setAppraisalMsg(done);
   }
 
   async function save() {
@@ -212,6 +252,96 @@ export default function SettingsClient({
         {reqMsg && (
           <span className="text-sm text-emerald-600 dark:text-emerald-400">
             {reqMsg}
+          </span>
+        )}
+      </div>
+
+      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div>
+          <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
+            Quality appraisal
+          </h2>
+          <p className="text-sm text-zinc-600 dark:text-zinc-300">
+            Assess the quality of each study you read in full, following
+            Kitchenham and Charters (2007): answer a checklist Yes /
+            Partly / No for each study and report a quality score on
+            the Report page (PRISMA item 11). Owners load the starter
+            checklist in the reading room (the Dybå and Dingsøyr
+            criteria for IS and eGovernment studies, or MMAT for mixed
+            methods) and can edit every question. Appraisal is descriptive and
+            never changes screening outcomes. Turning it off hides it
+            everywhere but keeps any judgments already recorded.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            Quality appraisal
+          </span>
+          <button
+            onClick={() => 
+              saveAppraisal(
+                { appraisal_enabled: !appraisalOn },
+                appraisalOn
+                  ? "Appraisal turned off. Recorded judgments are kept."
+                  : "Appraisal turned on. Open the reading room to choose a checklist."
+              )}
+            disabled={savingAppraisal || !isOwner}
+            role="switch"
+            aria-checked={appraisalOn}
+            aria-label="Quality appraisal"
+            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+              appraisalOn
+                ? "bg-teal-700 dark:bg-teal-400"
+                : "bg-zinc-300 dark:bg-zinc-700"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all dark:bg-zinc-950 ${
+                appraisalOn ? "left-[22px]" : "left-0.5"
+              }`}
+            />
+          </button>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            {appraisalOn ? "On" : "Off"}
+          </span>
+        </div>
+        {appraisalOn && (
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              Independent appraisal
+            </span>
+            <button
+              onClick={() => 
+                  saveAppraisal(
+                    { appraisal_independent: !appraisalInd },
+                    "Saved. The reading room and Report follow the new mode on next load."
+                  )}
+              disabled={savingAppraisal || !isOwner}
+              role="switch"
+              aria-checked={appraisalInd}
+              aria-label="Independent appraisal"
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+                appraisalInd
+                  ? "bg-teal-700 dark:bg-teal-400"
+                  : "bg-zinc-300 dark:bg-zinc-700"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all dark:bg-zinc-950 ${
+                  appraisalInd ? "left-[22px]" : "left-0.5"
+                }`}
+              />
+            </button>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              {appraisalInd
+                ? "On: each reviewer appraises on their own; the Report marks disagreements."
+                : "Off: the team keeps one shared appraisal per study."}
+            </span>
+          </div>
+        )}
+        {appraisalMsg && (
+          <span className="text-sm text-emerald-600 dark:text-emerald-400">
+            {appraisalMsg}
           </span>
         )}
       </div>
