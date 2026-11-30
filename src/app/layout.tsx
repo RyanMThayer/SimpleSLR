@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 // IBM Plex, self hosted through @fontsource so the CSP stays closed:
 // Sans is the UI face, Serif carries headings and paper titles, Mono
 // carries stats, hotkeys, and identifiers.
@@ -35,6 +36,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
         {children}
+        {/* Cookieless, first-party page view stats (served from
+            /_vercel/insights on this origin, so the CSP needs no change). */}
+        <Analytics />
       </body>
     </html>
   );

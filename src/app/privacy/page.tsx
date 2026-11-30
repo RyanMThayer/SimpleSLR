@@ -8,13 +8,14 @@ export const metadata: Metadata = {
 
 /**
  * GDPR privacy policy. Kept deliberately accurate to how the app
- * actually works: essential cookies only, no analytics, API keys in
+ * actually works: essential cookies only, cookieless Vercel Web
+ * Analytics, API keys in
  * the browser, AI calls relayed and never stored. Update this page
  * whenever data handling changes.
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="August 31, 2026">
+    <LegalPage title="Privacy policy" updated="November 30, 2026">
       <LegalSection heading="Who is responsible">
         <p>
           SimpleSLR (simpleslr.de) is operated by Ryan Thayer,
@@ -63,6 +64,14 @@ export default function PrivacyPage() {
           it secure. Legal basis: legitimate interest, Art. 6(1)(f)
           GDPR.
         </p>
+        <p>
+          Usage statistics: we use Vercel Web Analytics to count page
+          views in aggregate (page, referrer, country, browser, and
+          device type). It sets no cookies and stores no IP addresses;
+          visitors are distinguished only by a hash that is discarded
+          after 24 hours. Legal basis: legitimate interest, Art. 6(1)(f)
+          GDPR.
+        </p>
       </LegalSection>
 
       <LegalSection heading="AI features and your API key">
@@ -92,9 +101,10 @@ export default function PrivacyPage() {
           (named sb-…-auth-token, sometimes split into numbered parts),
           which keeps you signed in and is refreshed while you use the
           service, and a short-lived sb-…-code-verifier cookie that
-          exists only during a sign in and secures the exchange. There
-          are no analytics, no tracking, no advertising, and no third
-          party cookies, which is why we do not show a cookie banner.
+          exists only during a sign in and secures the exchange. Our
+          usage statistics are cookieless, and there is no tracking, no
+          advertising, and no third party cookies, which is why we do
+          not show a cookie banner.
         </p>
         <p>
           Your browser&apos;s local storage holds your interface theme,
@@ -113,7 +123,8 @@ export default function PrivacyPage() {
 
       <LegalSection heading="Who helps us run the service">
         <p>
-          We use a small set of processors: Vercel (web hosting),
+          We use a small set of processors: Vercel (web hosting and
+          cookieless usage statistics),
           Supabase (database, authentication, and file storage), Resend
           (transactional email such as confirmation and invitation
           messages), and ImprovMX (forwarding of mail sent to our
