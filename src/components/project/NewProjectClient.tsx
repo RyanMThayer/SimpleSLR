@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { parseEmails } from "@/lib/projectSettings";
+import AiTermsNotice from "@/components/project/AiTermsNotice";
 
 /**
  * Optional review modules shown on the setup screen. Each writes one
@@ -38,6 +39,8 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
 
   // AI
   const [ai, setAi] = useState(true);
+  // The AI terms notice must be confirmed while AI is on.
+  const [aiTermsOk, setAiTermsOk] = useState(false);
 
   // Team
   const [emailDraft, setEmailDraft] = useState("");
@@ -72,7 +75,7 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || step !== "form") return;
+    if (!name.trim() || step !== "form" || (ai && !aiTermsOk)) return;
     // Pick up an address typed but not yet added.
     const pending = parseEmails(emailDraft).valid.filter(
       (x) => x !== me && !emails.includes(x)
@@ -120,6 +123,21 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
         if (retryErr) out.push(`Some settings were not saved: ${retryErr.message}`);
       } else {
         out.push(`Some settings were not saved: ${upErr.message}`);
+      }
+    }
+
+    if (ai) {
+      // Log who confirmed the AI terms notice. Best effort: before
+      // migration 0028 the columns do not exist and this is skipped.
+      const { data: u } = await supabase.auth.getUser();
+      if (u.user) {
+        await supabase
+          .from("projects")
+          .update({
+            ai_terms_acked_by: u.user.id,
+            ai_terms_acked_at: new Date().toISOString(),
+          })
+          .eq("id", newId);
       }
     }
 
@@ -271,6 +289,24 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
               ? "The AI prescreen can suggest exclusions at title and abstract stage, and the AI pass can propose coded excerpts while reading. Every AI suggestion stays quarantined until a person accepts it, and each reviewer uses their own API key."
               : "No AI features appear anywhere in this review, for any member. Choose this when your course, supervisor or journal does not allow AI assisted screening, or when you want a fully manual protocol."}
           </p>
+          {ai && (
+            <>
+              <AiTermsNotice />
+              <label className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-200">
+                <input
+                  type="checkbox"
+                  checked={aiTermsOk}
+                  onChange={(e) => setAiTermsOk(e.target.checked)}
+                  disabled={busy}
+                  className="mt-0.5 h-4 w-4 accent-teal-700"
+                />
+                <span>
+                  I have read this and will check the terms for papers that are
+                  not openly licensed before sending them to AI.
+                </span>
+              </label>
+            </>
+          )}
         </section>
 
         {/* 3. Team */}
@@ -383,7 +419,9 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
           <Link href="/dashboard" className={ghostBtn}>
             Cancel
           </Link>
-          <button type="submit" className={primaryBtn} disabled={busy || !name.trim()}>
+          <button type="submit" className={primaryBtn} disabled={busy || !name.trim() || (ai && !aiTermsOk)}
+            title={ai && !aiTermsOk ? "Confirm the AI notice above, or turn AI off" : undefined}
+          >
             {busy ? "Creating..." : "Create review"}
           </button>
         </div>

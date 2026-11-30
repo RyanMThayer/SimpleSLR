@@ -6,6 +6,8 @@ import ApiKeysCard from "@/components/project/ApiKeysCard";
 import TeamCard from "@/components/project/TeamCard";
 import type { Project } from "@/lib/types";
 import { aiEnabled } from "@/lib/projectSettings";
+import AiTermsNotice from "@/components/project/AiTermsNotice";
+import OpenAccessCard from "@/components/project/OpenAccessCard";
 
 export default function SettingsClient({
   project,
@@ -20,6 +22,8 @@ export default function SettingsClient({
   const [ai, setAi] = useState(aiEnabled(project));
   const [savingAi, setSavingAi] = useState(false);
   const [aiMsg, setAiMsg] = useState<string | null>(null);
+  // Terms notice shown before AI is turned on (migration 0028 logs it).
+  const [termsOpen, setTermsOpen] = useState(false);
   // Owners manage settings; members see them read only.
   const [isOwner, setIsOwner] = useState(true);
   useEffect(() => {
@@ -98,6 +102,17 @@ export default function SettingsClient({
           : upErr.message
       );
       return;
+    }
+    if (next) {
+      // Record who confirmed the terms notice. Best effort: a database
+      // without 0028 keeps working, it just does not log this.
+      await supabase
+        .from("projects")
+        .update({
+          ai_terms_acked_by: userId,
+          ai_terms_acked_at: new Date().toISOString(),
+        })
+        .eq("id", project.id);
     }
     setAi(next);
     setAiMsg(next ? "AI features are on." : "AI features are off for everyone in this review.");
@@ -317,7 +332,7 @@ export default function SettingsClient({
             aria-checked={ai}
             aria-label="AI features"
             disabled={savingAi || !isOwner}
-            onClick={() => saveAi(!ai)}
+            onClick={() => (ai ? saveAi(false) : setTermsOpen(true))}
             className={`relative mt-1 h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
               ai ? "bg-teal-700 dark:bg-teal-400" : "bg-zinc-300 dark:bg-zinc-700"
             }`}
@@ -332,7 +347,48 @@ export default function SettingsClient({
         {aiMsg && (
           <span className="text-sm text-emerald-600 dark:text-emerald-400">{aiMsg}</span>
         )}
+        {termsOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
+            onClick={() => setTermsOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Turn on AI features"
+              onClick={(e) => e.stopPropagation()}
+              className="flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <h2 className="font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                Turn on AI features?
+              </h2>
+              <AiTermsNotice />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTermsOpen(false)}
+                  className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingAi}
+                  onClick={async () => {
+                    await saveAi(true);
+                    setTermsOpen(false);
+                  }}
+                  className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
+                >
+                  I understand, turn on AI
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+
+      {ai && <OpenAccessCard projectId={project.id} userId={userId} />}
 
       <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <div>

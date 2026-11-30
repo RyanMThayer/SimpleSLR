@@ -11,6 +11,9 @@ import {
   vocabBlock,
 } from "@/lib/aipass";
 import { installPdfNodeShims } from "@/lib/pdfNodeShims";
+import { aiClearance, needsAck, type OaFields } from "@/lib/openAccess";
+import { cacheOpenAccess, MIGRATION_0028_MESSAGE } from "@/lib/openAccessServer";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { MODEL_PROVIDERS, PRESCREEN_MODELS } from "@/lib/aiModels";
 import { MAX_OUTPUT_TOKENS } from "@/lib/costEstimate";
 
@@ -206,6 +209,71 @@ async function callModel(
   }
 }
 
+type GateRecord = Partial<OaFields> & {
+  id: string;
+  title: string;
+  doi?: string | null;
+};
+
+/**
+ * Null when the paper may be sent; otherwise the response to return:
+ * 409 with needsAck and the paper's status so the client can ask, or an
+ * error when the check itself cannot run.
+ */
+async function fulltextGate(
+  supabase: SupabaseClient,
+  rec: GateRecord,
+  userId: string
+): Promise<NextResponse | null> {
+  if (!("oa_checked_at" in rec)) {
+    return NextResponse.json({ error: MIGRATION_0028_MESSAGE });
+  }
+  let fields: Partial<OaFields> = rec;
+  if (!rec.oa_checked_at) {
+    try {
+      const fresh = await cacheOpenAccess(supabase, [
+        { id: rec.id, doi: rec.doi ?? null },
+      ]);
+      fields = fresh.get(rec.id) ?? rec;
+    } catch {
+      // OpenAlex unreachable: status stays unknown, which still asks.
+    }
+  }
+  const clearance = aiClearance(fields);
+  if (!needsAck(clearance)) return null;
+  const { data: ack, error } = await supabase
+    .from("ai_fulltext_acks")
+    .select("decision")
+    .eq("record_id", rec.id)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    return NextResponse.json({
+      error: /ai_fulltext_acks|does not exist|schema cache/i.test(error.message)
+        ? MIGRATION_0028_MESSAGE
+        : error.message,
+    });
+  }
+  if (ack?.decision === "proceed") return null;
+  return NextResponse.json(
+    {
+      needsAck: true,
+      paper: {
+        id: rec.id,
+        title: rec.title,
+        doi: rec.doi ?? null,
+        clearance,
+        oa_status: fields.oa_status ?? null,
+        oa_license: fields.oa_license ?? null,
+        oa_url: fields.oa_url ?? null,
+      },
+    },
+    { status: 409 }
+  );
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -247,7 +315,7 @@ export async function POST(request: Request) {
   // The record (RLS: only members can see it).
   const { data: rec, error: recErr } = await supabase
     .from("records")
-    .select("id, project_id, title, fulltext_path")
+    .select("*")
     .eq("id", recordId)
     .eq("project_id", projectId)
     .single();
@@ -257,6 +325,13 @@ export async function POST(request: Request) {
   if (!rec.fulltext_path) {
     return NextResponse.json({ error: "This record has no PDF attached." });
   }
+
+  // Open access gate (migration 0028). Full text of a paper whose
+  // publisher version is not openly licensed is only sent once this
+  // reviewer has chosen "proceed" for it. Checked before any PDF text
+  // is extracted or sent. Fails closed if the migration has not run.
+  const gate = await fulltextGate(supabase, rec as GateRecord, user.id);
+  if (gate) return gate;
 
   // Page text: cached, or extracted now and cached.
   let pages: PageRow[] = [];
