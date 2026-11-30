@@ -95,7 +95,7 @@ describe("listJoin and plural", () => {
 });
 
 describe("buildPrismaFactSheet", () => {
-  it("always emits the five core sections in checklist order", () => {
+  it("always emits the core sections in checklist order", () => {
     const sections = buildPrismaFactSheet(input());
     expect(sections.map((s) => s.item)).toEqual([
       "Item 5",
@@ -104,9 +104,11 @@ describe("buildPrismaFactSheet", () => {
       "Item 8",
       "Item 16a",
       "Item 16a",
+      "Item 24",
+      "AI use",
     ]);
     expect(sections[0].title).toBe("Eligibility criteria");
-    expect(sections[sections.length - 1].title).toBe("Total");
+    expect(sections[5].title).toBe("Total");
   });
 
   it("marks unrecorded criteria with bracketed gaps, never invented text", () => {
@@ -198,7 +200,7 @@ describe("buildPrismaFactSheet", () => {
     expect(
       off
         .find((s) => s.title === "Selection process")!
-        .rows.some((r) => r.label === "Automated prescreen")
+        .rows.some((r) => r.label === "Automation tool (AI prescreen)")
     ).toBe(false);
 
     const on = buildPrismaFactSheet(
@@ -206,8 +208,8 @@ describe("buildPrismaFactSheet", () => {
     );
     const row = on
       .find((s) => s.title === "Selection process")!
-      .rows.find((r) => r.label === "Automated prescreen")!;
-    expect(row.value).toContain("30 records removed before screening");
+      .rows.find((r) => r.label === "Automation tool (AI prescreen)")!;
+    expect(row.value).toContain("30 records removed before human screening");
     expect(row.value).toContain("temperature 0");
     expect(row.value).toContain("unanimous votes");
   });
@@ -338,12 +340,12 @@ describe("buildPrismaFactSheet", () => {
     const inProgress = buildPrismaFactSheet(
       input({ counts: counts({ taUndecided: 7, taConflicts: 1 }) })
     );
-    const total = inProgress[inProgress.length - 1];
+    const total = inProgress.find((s) => s.title === "Total")!;
     expect(total.note).toContain("still in progress as of September 1, 2026");
     expect(total.note).toContain("7 records undecided");
 
     const done = buildPrismaFactSheet(input());
-    expect(done[done.length - 1].note).toBeUndefined();
+    expect(done.find((s) => s.title === "Total")!.note).toBeUndefined();
   });
 
   it("breaks full text exclusions down by reason", () => {
@@ -381,5 +383,84 @@ describe("factSheetText", () => {
       },
     ]);
     expect(text).toBe("Item 5 · Eligibility criteria\n  Inclusion criteria: X\n  [note]");
+  });
+
+  it("states per stage whether AI was used, including when it was not", () => {
+    const none = buildPrismaFactSheet(input()).find((s) => s.item === "AI use")!;
+    expect(none.rows.find((r) => r.label === "Title and abstract screening")!.value).toBe(
+      "no AI; every record screened by people"
+    );
+    expect(none.rows.find((r) => r.label === "Data extraction and coding")!.value).toContain("no AI");
+
+    const used = buildPrismaFactSheet(
+      input({
+        counts: counts({ db: arm({ autoExcluded: 4 }) }),
+        ai: {
+          prescreen: {
+            models: ["claude-sonnet-5-5"],
+            modelVersions: ["claude-sonnet-5-5-20261001"],
+            promptVersions: ["p3"],
+            firstDate: "2026-10-02",
+            lastDate: "2026-10-03",
+            removedNow: 4,
+            overruled: 1,
+            validation: {
+              date: "2026-10-01",
+              evaluated: 50,
+              humanIncluded: 12,
+              humanIncludedRemoved: 0,
+              wouldRemove: 9,
+            },
+          },
+          conceptPass: {
+            models: ["claude-opus-5-5"],
+            firstDate: "2026-11-01",
+            lastDate: null,
+            suggested: 40,
+            accepted: 25,
+            rejected: 10,
+            pending: 5,
+          },
+        },
+      })
+    );
+    const ai = used.find((s) => s.item === "AI use")!;
+    expect(ai.rows.find((r) => r.label === "Title and abstract screening")!.value).toContain(
+      "Claude Sonnet 5.5"
+    );
+    expect(ai.rows.find((r) => r.label === "Full text screening")!.value).toContain("no AI");
+    const sel = used.find((s) => s.title === "Selection process")!;
+    expect(sel.rows.find((r) => r.label === "Automation tool (AI prescreen)")!.value).toContain(
+      "claude-sonnet-5-5-20261001"
+    );
+    expect(sel.rows.find((r) => r.label === "Human oversight of AI removals")!.value).toContain(
+      "1 removal overruled"
+    );
+    expect(sel.rows.find((r) => r.label === "AI prescreen validation")!.value).toContain(
+      "including 0 of the 12 records the team included"
+    );
+    const dc = used.find((s) => s.item === "Item 9")!;
+    expect(dc.rows[0].value).toContain("25 accepted, 10 rejected, 5 still pending");
+  });
+
+  it("flags a missing prescreen validation instead of staying silent", () => {
+    const sec = buildPrismaFactSheet(
+      input({ counts: counts({ db: arm({ autoExcluded: 2 }) }) })
+    ).find((s) => s.title === "Selection process")!;
+    expect(sec.rows.find((r) => r.label === "AI prescreen validation")!.value).toMatch(
+      /^\[no validation run recorded/
+    );
+  });
+
+  it("brackets missing registration and protocol (Item 24)", () => {
+    const blank = buildPrismaFactSheet(input()).find((s) => s.item === "Item 24")!;
+    expect(blank.rows[0].value).toMatch(/^\[not recorded/);
+    const set = buildPrismaFactSheet(
+      input({ registration: "OSF, 10.17605/OSF.IO/ABCDE", protocolUrl: "https://osf.io/abcde" })
+    ).find((s) => s.item === "Item 24")!;
+    expect(set.rows.map((r) => r.value)).toEqual([
+      "OSF, 10.17605/OSF.IO/ABCDE",
+      "https://osf.io/abcde",
+    ]);
   });
 });

@@ -15,6 +15,7 @@ import {
   seedLabels,
 } from "@/lib/concepts";
 import { downloadFile, slugify } from "@/lib/export";
+import { modelLabel } from "@/lib/aiModels";
 import type {
   Concept,
   ConceptExcerpt,
@@ -524,10 +525,43 @@ export default function ConceptsClient({
     );
   }
 
-  function exportQuotes() {
+  async function exportQuotes() {
+    // Mark excerpts that began as AI concept pass suggestions, so the
+    // export shows where AI suggested a judgment and who accepted it.
+    const supabase = createClient();
+    const { data: accepted, error: sgErr } = await supabase
+      .from("concept_suggestions")
+      .select("accepted_excerpt_id, model, decided_by")
+      .eq("project_id", project.id)
+      .eq("status", "accepted")
+      .not("accepted_excerpt_id", "is", null);
+    let origin: Map<string, string> | undefined;
+    if (!sgErr) {
+      const ids = [
+        ...new Set(
+          (accepted ?? [])
+            .map((a) => a.decided_by as string | null)
+            .filter((x): x is string => !!x)
+        ),
+      ];
+      const { data: people } = ids.length
+        ? await supabase.from("profiles").select("id, display_name, email").in("id", ids)
+        : { data: [] as { id: string; display_name: string | null; email: string | null }[] };
+      const who = new Map(
+        (people ?? []).map((p) => [p.id, p.display_name || p.email || "a reviewer"])
+      );
+      origin = new Map(
+        (accepted ?? []).map((a) => [
+          a.accepted_excerpt_id as string,
+          `AI suggested${a.model ? ` (${modelLabel(a.model as string)})` : ""}, accepted by ${
+            (a.decided_by && who.get(a.decided_by as string)) || "a reviewer"
+          }`,
+        ])
+      );
+    }
     downloadFile(
       `${base}-concept-quotes.csv`,
-      buildExcerptsCsv(shownRecords, concepts, excerpts),
+      buildExcerptsCsv(shownRecords, concepts, excerpts, origin),
       "text/csv"
     );
   }

@@ -1013,6 +1013,37 @@ export default function DiscoveryClient({
                         </button>
                       </div>
 
+                      <div className="mb-3 grid gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]">
+                        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                          Platform / interface
+                          <input
+                            className={`${inputCls} py-1`}
+                            placeholder="e.g. Elsevier Scopus, EBSCOhost"
+                            defaultValue={db.platform ?? ""}
+                            onBlur={(e) => {
+                              const v = e.target.value.trim() || null;
+                              if (v !== (db.platform ?? null)) {
+                                updateDb(db.id, { platform: v });
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                          Search string as run (paste it after searching, if you changed the generated one)
+                          <textarea
+                            className={`${inputCls} min-h-10 py-1 font-mono text-xs`}
+                            placeholder="Leave empty if you ran the generated query above unchanged"
+                            defaultValue={db.search_string ?? ""}
+                            onBlur={(e) => {
+                              const v = e.target.value.trim() || null;
+                              if (v !== (db.search_string ?? null)) {
+                                updateDb(db.id, { search_string: v });
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+
                       {importOpenFor === db.id && (
                         <div className="mb-3 rounded-lg border border-dashed border-zinc-300 p-4 dark:border-zinc-700">
                           <ImportClient

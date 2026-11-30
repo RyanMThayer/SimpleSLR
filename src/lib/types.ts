@@ -44,6 +44,12 @@ export type ProjectDatabase = {
   raw_hit_count: number | null;
   searched_on: string | null;
   notes: string | null;
+  /** PRISMA-S item 1: platform or interface, e.g. "Elsevier Scopus" or
+   * "EBSCOhost". Absent before migration 0029. */
+  platform?: string | null;
+  /** PRISMA-S item 8: the exact search string as run in this database,
+   * pasted after the search. Absent before migration 0029. */
+  search_string?: string | null;
   position: number;
   created_at: string;
 };
@@ -105,6 +111,11 @@ export type Project = {
   // (1 = single screening; absent before migration 0017).
   required_opinions_ta?: number | null;
   required_opinions_ft?: number | null;
+  /** PRISMA 2020 item 24: registration (registry and number, or a
+   * statement that the review was not registered) and protocol link.
+   * Absent before migration 0029. */
+  registration?: string | null;
+  protocol_url?: string | null;
   invite_code: string;
   search_config: Partial<SearchConfig> | null;
   created_by: string;
@@ -311,4 +322,40 @@ export type ParsedRef = {
   abstract: string | null;
   doi: string | null;
   url: string | null;
+};
+
+/** One row of the trigger-written history (migration 0029). */
+export type AuditEvent = {
+  id: number;
+  project_id: string;
+  record_id: string | null;
+  entity:
+    | "screening_decision"
+    | "screening_resolution"
+    | "record_status"
+    | "record";
+  action: "insert" | "update" | "delete";
+  stage: string | null;
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+  actor: string | null;
+  created_at: string;
+};
+
+/** One AI prescreen run, live or validation (migration 0029). */
+export type PrescreenRun = {
+  id: string;
+  project_id: string;
+  mode: "live" | "validate";
+  models: string[];
+  prompt_version: string;
+  evaluated: number;
+  removed: number;
+  failed: number;
+  human_included: number | null;
+  human_included_removed: number | null;
+  stopped_early: boolean;
+  started_by: string;
+  started_at: string;
+  finished_at: string | null;
 };

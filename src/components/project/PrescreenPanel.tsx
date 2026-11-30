@@ -14,6 +14,7 @@ import {
 import { requiredFor, settledOutcome } from "@/lib/outcomes";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
 import { aiEnabled } from "@/lib/projectSettings";
+import { PRESCREEN_PROMPT_VERSION } from "@/lib/prescreen";
 import type { Project } from "@/lib/types";
 
 /**
@@ -285,6 +286,7 @@ export default function PrescreenPanel({
       return;
     }
     setRunning(mode);
+    const startedAt = new Date().toISOString();
     const ids = await candidateIds(mode);
     if (ids.length === 0) {
       setRunning(null);
@@ -393,6 +395,41 @@ export default function PrescreenPanel({
     }
     if (mode === "live") {
       setUnscreenedCount((await candidateIds("live")).length);
+    }
+    // Keep the run in the project's ledger (migration 0029), so the
+    // Report can state when the prescreen ran, on which models, and
+    // what validation showed. Best effort: a database that predates
+    // the migration simply skips this.
+    {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        await supabase.from("prescreen_runs").insert({
+          project_id: project.id,
+          mode,
+          models: [
+            plan.primary,
+            ...(plan.partner && secondApiKey ? [plan.partner] : []),
+          ],
+          prompt_version: PRESCREEN_PROMPT_VERSION,
+          evaluated: excluded + passed + skipped + failed,
+          removed: excluded,
+          failed,
+          human_included:
+            mode === "validate"
+              ? ids
+                  .slice(0, excluded + passed + skipped + failed)
+                  .filter((id) => humanIncluded.has(id)).length
+              : null,
+          human_included_removed: mode === "validate" ? missedIncludes : null,
+          stopped_early: stopRef.current,
+          started_by: user.id,
+          started_at: startedAt,
+          finished_at: new Date().toISOString(),
+        });
+      }
     }
     setRunning(null);
     const stopNote = stopRef.current ? " (stopped early)" : "";
