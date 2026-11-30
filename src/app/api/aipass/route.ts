@@ -11,6 +11,8 @@ import {
   vocabBlock,
 } from "@/lib/aipass";
 import { installPdfNodeShims } from "@/lib/pdfNodeShims";
+import { MODEL_PROVIDERS, PRESCREEN_MODELS } from "@/lib/aiModels";
+import { MAX_OUTPUT_TOKENS } from "@/lib/costEstimate";
 
 /**
  * The AI concept pass: one paper, one call. Downloads the stored PDF,
@@ -30,16 +32,10 @@ import { installPdfNodeShims } from "@/lib/pdfNodeShims";
 
 export const maxDuration = 60;
 
-/** Allowed models; the key the user supplies must match the provider. */
-const MODELS: Record<string, "anthropic" | "openai"> = {
-  "claude-sonnet-5": "anthropic",
-  "claude-opus-5": "anthropic",
-  "claude-fable-5": "anthropic",
-  "gpt-5.6-sol": "openai",
-  "gpt-5.6-terra": "openai",
-  "gpt-5.6-luna": "openai",
-};
-const DEFAULT_MODEL = "claude-sonnet-5";
+/** Allowed models (one list, shared with the picker); the key the
+ * user supplies must match the provider. */
+const MODELS = MODEL_PROVIDERS;
+const DEFAULT_MODEL = PRESCREEN_MODELS.anthropic;
 const MAX_PAGES = 60;
 const MAX_CHARS = 180_000;
 
@@ -99,11 +95,18 @@ async function callModel(
         headers: {
           "x-api-key": apiKey,
           "anthropic-version": "2023-06-01",
+          // If a safety classifier declines a paper, the API reruns the
+          // request on a suitable fallback model inside the same call.
+          "anthropic-beta": "server-side-fallback-2026-07-01",
           "content-type": "application/json",
         },
         body: JSON.stringify({
           model,
-          max_tokens: 8000,
+          // Current Claude models always think; the cap covers thinking
+          // plus the JSON answer, and medium effort keeps a pass fast.
+          max_tokens: MAX_OUTPUT_TOKENS,
+          output_config: { effort: "medium" },
+          fallbacks: "default",
           system,
           messages: [{ role: "user", content: userPrompt }],
         }),
@@ -114,6 +117,15 @@ async function callModel(
           (data as { error?: { message?: string } })?.error?.message ??
           `Anthropic responded ${res.status}`;
         return { error: res.status === 401 ? "Invalid Anthropic API key." : msg };
+      }
+      const stop = (data as { stop_reason?: string })?.stop_reason;
+      if (stop === "refusal") {
+        return { error: "The model declined to read this paper." };
+      }
+      if (stop === "max_tokens") {
+        return {
+          error: "The model's response was cut off at the length cap; try again.",
+        };
       }
       const text = (
         (data as { content?: { type: string; text?: string }[] })?.content ?? []
@@ -143,7 +155,9 @@ async function callModel(
       },
       body: JSON.stringify({
         model,
-        max_completion_tokens: 8000,
+        // Reasoning tokens count toward this cap too.
+        max_completion_tokens: MAX_OUTPUT_TOKENS,
+        reasoning_effort: "medium",
         messages: [
           { role: "system", content: system },
           { role: "user", content: userPrompt },
@@ -157,12 +171,23 @@ async function callModel(
         `OpenAI responded ${res.status}`;
       return { error: res.status === 401 ? "Invalid OpenAI API key." : msg };
     }
-    const text =
-      (
-        data as {
-          choices?: { message?: { content?: string | null } }[];
-        }
-      )?.choices?.[0]?.message?.content ?? "";
+    const choice = (
+      data as {
+        choices?: {
+          finish_reason?: string;
+          message?: { content?: string | null; refusal?: string | null };
+        }[];
+      }
+    )?.choices?.[0];
+    if (choice?.message?.refusal) {
+      return { error: "The model declined to read this paper." };
+    }
+    if (choice?.finish_reason === "length") {
+      return {
+        error: "The model's response was cut off at the length cap; try again.",
+      };
+    }
+    const text = choice?.message?.content ?? "";
     const ou = (
       data as {
         usage?: { prompt_tokens?: number; completion_tokens?: number };

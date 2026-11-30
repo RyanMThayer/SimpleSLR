@@ -22,9 +22,11 @@ import { signedFulltextUrl } from "@/lib/fulltext";
 import { buildAnchor, findAnchor, snapToWords } from "@/lib/anchors";
 import { cleanQuote } from "@/lib/concepts";
 import ApiKeyInfoModal from "@/components/project/ApiKeyInfoModal";
+import AppraisalCard from "@/components/project/AppraisalCard";
 import { systemPrompt, vocabBlock } from "@/lib/aipass";
 import {
   AI_MODELS,
+  PRESCREEN_MODELS,
   keyStoreFor,
   providerOf,
   type AiModelId,
@@ -573,7 +575,7 @@ export default function ReadClient({
   // The "about your API key" panel, plus which providers currently have
   // a key in this browser (read fresh each time the panel opens).
   const [keyInfoOpen, setKeyInfoOpen] = useState(false);
-  const [aiModel, setAiModel] = useState<AiModelId>("claude-sonnet-5");
+  const [aiModel, setAiModel] = useState<AiModelId>(PRESCREEN_MODELS.anthropic);
   // Cost preview inputs: the open paper's measured character count
   // (null until counted, 0 for scans) and the learned calibration.
   const [docChars, setDocChars] = useState<number | null>(null);
@@ -2036,6 +2038,13 @@ export default function ReadClient({
                 }
               }}
             />
+            {current && (
+              <AppraisalCard
+                project={project}
+                userId={userId}
+                recordId={current.id}
+              />
+            )}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                 This paper&apos;s column

@@ -6,7 +6,8 @@ import { AI_MODELS } from "./aiModels";
  * into a per-model running average of tokens per RECORD, and the
  * estimate shown before a run uses those averages once enough samples
  * exist. Until then it falls back to measured defaults (seeded from a
- * real 97-record run: about 1.82 cents per record on GPT-5.6 Terra).
+ * real 97-record run: about 1.82 cents per record on GPT-5.6 Terra,
+ * the prescreen's OpenAI model before GPT-6.2 Sol).
  * Stored in this browser only, like the reading room's calibration.
  */
 
@@ -56,7 +57,7 @@ export function addSample(
 
 function priceOf(model: string): { inPerMTok: number; outPerMTok: number } {
   const m = AI_MODELS.find((x) => x.id === model);
-  return m ?? { inPerMTok: 2, outPerMTok: 12 };
+  return m ?? { inPerMTok: 2, outPerMTok: 10 };
 }
 
 function modelRecordCost(
