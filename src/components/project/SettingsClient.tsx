@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import ApiKeysCard from "@/components/project/ApiKeysCard";
 import TeamCard from "@/components/project/TeamCard";
 import type { Project } from "@/lib/types";
+import { aiEnabled } from "@/lib/projectSettings";
 
 export default function SettingsClient({
   project,
@@ -14,6 +15,11 @@ export default function SettingsClient({
   userId: string;
 }) {
   const [name, setName] = useState(project.name);
+  const [description, setDescription] = useState(project.description ?? "");
+  // AI on/off for the whole project (migration 0027).
+  const [ai, setAi] = useState(aiEnabled(project));
+  const [savingAi, setSavingAi] = useState(false);
+  const [aiMsg, setAiMsg] = useState<string | null>(null);
   // Owners manage settings; members see them read only.
   const [isOwner, setIsOwner] = useState(true);
   useEffect(() => {
@@ -75,6 +81,28 @@ export default function SettingsClient({
     setReqMsg("Saved. Screening queues follow the new rule on next load.");
   }
 
+  async function saveAi(next: boolean) {
+    setSavingAi(true);
+    setAiMsg(null);
+    setError(null);
+    const supabase = createClient();
+    const { error: upErr } = await supabase
+      .from("projects")
+      .update({ ai_enabled: next })
+      .eq("id", project.id);
+    setSavingAi(false);
+    if (upErr) {
+      setError(
+        upErr.message.includes("ai_enabled")
+          ? "Run supabase/migrations/0027_project_setup.sql in the Supabase SQL Editor first, then try again."
+          : upErr.message
+      );
+      return;
+    }
+    setAi(next);
+    setAiMsg(next ? "AI features are on." : "AI features are off for everyone in this review.");
+  }
+
   async function saveAppraisal(
     patch: { appraisal_enabled?: boolean; appraisal_independent?: boolean },
     done: string
@@ -114,11 +142,16 @@ export default function SettingsClient({
       .from("projects")
       .update({
         name: name.trim() || project.name,
+        description: description.trim() || null,
       })
       .eq("id", project.id);
     setSaving(false);
     if (upErr) {
-      setError(upErr.message);
+      setError(
+        upErr.message.includes("description")
+          ? "Run supabase/migrations/0027_project_setup.sql in the Supabase SQL Editor first, then save again."
+          : upErr.message
+      );
       return;
     }
     setMessage("Saved. Reload other pages to see the changes.");
@@ -151,6 +184,16 @@ export default function SettingsClient({
         <label className={labelCls}>
           Name
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} disabled={!isOwner} />
+        </label>
+        <label className={labelCls}>
+          Description
+          <textarea
+            className={`${inputCls} min-h-16`}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            disabled={!isOwner}
+            placeholder="What this review is for, e.g. the course, thesis chapter or paper it feeds."
+          />
         </label>
         <div className="flex items-center gap-3">
           <button
@@ -256,6 +299,41 @@ export default function SettingsClient({
         )}
       </div>
 
+      <div className="mb-6 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
+              AI assistance
+            </h2>
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">
+              When off, the AI prescreen and the AI pass are hidden for every
+              member and the server refuses to run them. Suggestions already
+              made stay where they are.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={ai}
+            aria-label="AI features"
+            disabled={savingAi || !isOwner}
+            onClick={() => saveAi(!ai)}
+            className={`relative mt-1 h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+              ai ? "bg-teal-700 dark:bg-teal-400" : "bg-zinc-300 dark:bg-zinc-700"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                ai ? "translate-x-5" : ""
+              }`}
+            />
+          </button>
+        </div>
+        {aiMsg && (
+          <span className="text-sm text-emerald-600 dark:text-emerald-400">{aiMsg}</span>
+        )}
+      </div>
+
       <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <div>
           <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
@@ -346,7 +424,7 @@ export default function SettingsClient({
         )}
       </div>
 
-      <ApiKeysCard />
+      {ai && <ApiKeysCard />}
 
       {error && (
         <p className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">

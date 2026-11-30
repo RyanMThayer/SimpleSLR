@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { AI_DISABLED_MESSAGE, aiEnabled } from "@/lib/projectSettings";
 import {
   MODEL_PROVIDERS,
   PRESCREEN_MODELS,
@@ -195,6 +196,17 @@ export async function POST(req: Request) {
     : PRESCREEN_MODELS.openai;
   const secondApiKey = body?.secondApiKey?.trim() || null;
   const partner = secondApiKey ? partnerModelFor(model) : null;
+
+  // Project-level AI switch (migration 0027). select("*") so a database
+  // without the column still works and reads as on.
+  const { data: aiProj } = await supabase
+    .from("projects")
+    .select("*")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (!aiEnabled(aiProj)) {
+    return NextResponse.json({ error: AI_DISABLED_MESSAGE }, { status: 403 });
+  }
 
   // RLS scopes these reads to the caller's memberships.
   const { data: rec } = await supabase

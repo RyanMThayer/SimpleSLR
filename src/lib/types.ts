@@ -81,6 +81,13 @@ export type PicotFrame = {
 export type Project = {
   id: string;
   name: string;
+  /** Short summary of the review. Absent before migration 0027. */
+  description?: string | null;
+  /**
+   * Per-project switch for the AI prescreen and AI pass. Absent before
+   * migration 0027, which reads as on.
+   */
+  ai_enabled?: boolean | null;
   research_objective: string | null;
   research_question: string | null;
   /** Absent before migration 0024. */

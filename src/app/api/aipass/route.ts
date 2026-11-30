@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { AI_DISABLED_MESSAGE, aiEnabled } from "@/lib/projectSettings";
 import { buildAnchor } from "@/lib/anchors";
 import {
   normQuote,
@@ -230,6 +231,17 @@ export async function POST(request: Request) {
     apiKey.length > 300
   ) {
     return NextResponse.json({ error: "bad request" }, { status: 400 });
+  }
+
+  // Project-level AI switch (migration 0027). select("*") so a database
+  // without the column still works and reads as on.
+  const { data: aiProj } = await supabase
+    .from("projects")
+    .select("*")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (!aiEnabled(aiProj)) {
+    return NextResponse.json({ error: AI_DISABLED_MESSAGE }, { status: 403 });
   }
 
   // The record (RLS: only members can see it).
