@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { MODEL_PROVIDERS, partnerModelFor } from "@/lib/aiModels";
+import {
+  MODEL_PROVIDERS,
+  PRESCREEN_MODELS,
+  partnerModelFor,
+} from "@/lib/aiModels";
 import {
   FRAMINGS,
   PARTNER_FRAMINGS,
@@ -69,13 +73,17 @@ async function callDet(
         body: JSON.stringify({
           model,
           max_tokens: 800,
-          temperature: 0,
+          // Current Claude models reject sampling params such as
+          // temperature. Thinking is turned off instead, which keeps each
+          // vote short and its cost on the calibrated estimate.
+          thinking: { type: "between_tools" },
           system,
           messages: [{ role: "user", content: user }],
         }),
       });
       const data = (await res.json().catch(() => null)) as {
         model?: string;
+        stop_reason?: string;
         content?: { type: string; text?: string }[];
         usage?: { input_tokens?: number; output_tokens?: number };
         error?: { message?: string };
@@ -87,6 +95,9 @@ async function callDet(
               ? "Invalid Anthropic API key."
               : (data?.error?.message ?? `Anthropic responded ${res.status}`),
         };
+      }
+      if (data?.stop_reason === "refusal") {
+        return { error: "The model declined to screen this record." };
       }
       return {
         text: (data?.content ?? [])
@@ -100,7 +111,9 @@ async function callDet(
         },
       };
     }
-    // OpenAI; some models reject sampling params, so retry bare once.
+    // OpenAI; some models reject sampling params, so retry without them
+    // once. Reasoning tokens count toward the completion cap, so it is
+    // wider than the Anthropic one while effort stays low.
     const attempt = async (withDet: boolean) =>
       fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
@@ -110,7 +123,8 @@ async function callDet(
         },
         body: JSON.stringify({
           model,
-          max_completion_tokens: 800,
+          max_completion_tokens: 4000,
+          reasoning_effort: "low",
           ...(withDet ? { temperature: 0, seed: 42 } : {}),
           messages: [
             { role: "system", content: system },
@@ -121,7 +135,9 @@ async function callDet(
     let res = await attempt(true);
     if (res.status === 400) {
       const body = await res.clone().text();
-      if (/temperature|seed/i.test(body)) res = await attempt(false);
+      if (/temperature|seed/i.test(body)) {
+        res = await attempt(false);
+      }
     }
     const data = (await res.json().catch(() => null)) as {
       model?: string;
@@ -175,8 +191,8 @@ export async function POST(req: Request) {
   // client sends is ignored. Every project screens with the same
   // instrument, so results stay comparable and reportable.
   const model = apiKey.startsWith("sk-ant-")
-    ? "claude-sonnet-5"
-    : "gpt-5.6-terra";
+    ? PRESCREEN_MODELS.anthropic
+    : PRESCREEN_MODELS.openai;
   const secondApiKey = body?.secondApiKey?.trim() || null;
   const partner = secondApiKey ? partnerModelFor(model) : null;
 

@@ -1,6 +1,6 @@
 import type { PicotFrame, ProjectDatabase, SearchConfig } from "./types";
 import { generateQuery, hydrateConfig } from "./searchQuery";
-import { AI_MODELS } from "./aiModels";
+import { modelLabel } from "./aiModels";
 import { kappaPhrase, type KappaResult } from "./kappa";
 
 /**
@@ -81,10 +81,6 @@ export type FactSection = {
   rows: FactRow[];
   note?: string;
 };
-
-function modelLabel(id: string): string {
-  return AI_MODELS.find((m) => m.id === id)?.label ?? id;
-}
 
 const MONTHS = [
   "January",
