@@ -212,6 +212,47 @@ describe("buildPrismaFactSheet", () => {
     expect(row.value).toContain("unanimous votes");
   });
 
+  it("adds the Item 11 appraisal section only when the review appraised", () => {
+    const without = buildPrismaFactSheet(input());
+    expect(without.some((s) => s.item === "Item 11")).toBe(false);
+
+    const withAp = buildPrismaFactSheet(
+      input({
+        appraisal: {
+          instrument: "MMAT 2018, adapted",
+          independent: true,
+          questionCount: 5,
+          appraised: 12,
+          included: 20,
+        },
+      })
+    );
+    const sec = withAp.find((s) => s.item === "Item 11")!;
+    expect(sec.title).toBe("Critical appraisal");
+    expect(sec.rows.map((r) => r.value)).toEqual([
+      "MMAT 2018, adapted",
+      "independent, one appraisal per reviewer",
+      "5",
+      "12 of 20 included studies",
+    ]);
+    // Checklist order: Item 11 sits between Item 8 and Item 16a.
+    const items = withAp.map((s) => s.item);
+    expect(items.indexOf("Item 11")).toBe(items.indexOf("Item 8") + 1);
+
+    const zeroJudged = buildPrismaFactSheet(
+      input({
+        appraisal: {
+          instrument: null,
+          independent: false,
+          questionCount: 5,
+          appraised: 0,
+          included: 20,
+        },
+      })
+    );
+    expect(zeroJudged.some((s) => s.item === "Item 11")).toBe(false);
+  });
+
   it("shows inter-rater reliability rows only when supplied", () => {
     const without = buildPrismaFactSheet(input());
     expect(

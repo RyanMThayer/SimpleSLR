@@ -54,6 +54,9 @@ describe("reference data", () => {
       "fleiss1971",
       "landiskoch1977",
       "khraisha2024",
+      "kitchenham2007",
+      "dyba2008",
+      "hong2018",
     ]) {
       expect(refById(id).id).toBe(id);
     }
@@ -63,8 +66,8 @@ describe("reference data", () => {
   it("keeps sources the tool does not actually implement OFF the page", () => {
     // Audited out 2026-09-01: canonical literature, but no feature
     // traces to them, and competitor tool papers are not methodology.
+    // kitchenham2007 returned 2026-11-30: quality appraisal cites it.
     for (const dropped of [
-      "kitchenham2007",
       "okoli2015",
       "levyellis2006",
       "gusenbauer2020",

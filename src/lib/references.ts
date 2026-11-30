@@ -181,6 +181,45 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
     ],
   },
   {
+    title: "Quality appraisal",
+    refs: [
+      {
+        id: "kitchenham2007",
+        cite: "Kitchenham and Charters 2007",
+        authors: "Kitchenham B, Charters S",
+        year: 2007,
+        title:
+          "Guidelines for performing systematic literature reviews in software engineering",
+        venue:
+          "EBSE Technical Report EBSE-2007-01, Keele University and Durham University",
+        note: "The SLR guideline used across software engineering and IS that makes study quality assessment a standard review step.",
+      },
+      {
+        id: "dyba2008",
+        cite: "Dybå and Dingsøyr 2008",
+        authors: "Dybå T, Dingsøyr T",
+        year: 2008,
+        title:
+          "Empirical studies of agile software development: a systematic review",
+        venue: "Information and Software Technology 50(9–10):833–859",
+        doi: "10.1016/j.infsof.2008.01.006",
+        note: "The 11 quality criteria behind the IS / eGovernment appraisal preset.",
+      },
+      {
+        id: "hong2018",
+        cite: "Hong et al. 2018",
+        authors:
+          "Hong QN, Fàbregues S, Bartlett G, Boardman F, Cargo M, Dagenais P, et al.",
+        year: 2018,
+        title:
+          "The Mixed Methods Appraisal Tool (MMAT) version 2018 for information professionals and researchers",
+        venue: "Education for Information 34(4):285–291",
+        doi: "10.3233/EFI-180221",
+        note: "The MMAT criteria behind the mixed methods appraisal preset, and its advice to report criteria rather than one overall score.",
+      },
+    ],
+  },
+  {
     title: "Automated screening",
     refs: [
       {

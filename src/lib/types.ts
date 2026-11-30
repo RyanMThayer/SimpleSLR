@@ -85,6 +85,11 @@ export type Project = {
   research_question: string | null;
   /** Absent before migration 0024. */
   picot?: Partial<PicotFrame> | null;
+  /** Appraisal instrument name and mode; absent before migration 0025. */
+  appraisal_instrument?: string | null;
+  appraisal_independent?: boolean | null;
+  /** Quality appraisal on/off; absent before migration 0026 (treated as off). */
+  appraisal_enabled?: boolean | null;
   inclusion_criteria: string | null;
   exclusion_criteria: string | null;
   include_keywords: string[];
@@ -97,6 +102,37 @@ export type Project = {
   search_config: Partial<SearchConfig> | null;
   created_by: string;
   created_at: string;
+};
+
+export type AppraisalVerdict = "yes" | "no" | "unclear" | "na";
+
+export type AppraisalQuestion = {
+  id: string;
+  project_id: string;
+  label: string;
+  guidance: string | null;
+  position: number;
+  created_at: string;
+};
+
+export type AppraisalJudgment = {
+  id: string;
+  project_id: string;
+  record_id: string;
+  question_id: string;
+  /** Null = the shared team appraisal; a uuid = that reviewer's own. */
+  appraiser_id: string | null;
+  verdict: AppraisalVerdict;
+  updated_at: string;
+};
+
+export type AppraisalNote = {
+  id: string;
+  project_id: string;
+  record_id: string;
+  appraiser_id: string | null;
+  note: string;
+  updated_at: string;
 };
 
 export type Profile = {
