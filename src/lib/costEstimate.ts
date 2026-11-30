@@ -28,7 +28,9 @@ export type RunUsage = {
 // numbers, technical vocabulary), so 3.6 chars/token, not the folk 4.
 export const DEFAULT_CHARS_PER_TOKEN = 3.6;
 export const DEFAULT_OUTPUT_TOKENS = 2000;
-export const MAX_OUTPUT_TOKENS = 8000;
+// Covers the model's thinking or reasoning tokens as well as the
+// answer: current models always reason before replying.
+export const MAX_OUTPUT_TOKENS = 16000;
 
 /** Fold one real run's billed usage into the model's running averages. */
 export function updateCalib(prev: Calib, modelId: string, u: RunUsage): Calib {

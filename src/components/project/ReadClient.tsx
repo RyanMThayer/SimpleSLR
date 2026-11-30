@@ -25,6 +25,7 @@ import ApiKeyInfoModal from "@/components/project/ApiKeyInfoModal";
 import { systemPrompt, vocabBlock } from "@/lib/aipass";
 import {
   AI_MODELS,
+  PRESCREEN_MODELS,
   keyStoreFor,
   providerOf,
   type AiModelId,
@@ -572,7 +573,7 @@ export default function ReadClient({
   // The "about your API key" panel, plus which providers currently have
   // a key in this browser (read fresh each time the panel opens).
   const [keyInfoOpen, setKeyInfoOpen] = useState(false);
-  const [aiModel, setAiModel] = useState<AiModelId>("claude-sonnet-5");
+  const [aiModel, setAiModel] = useState<AiModelId>(PRESCREEN_MODELS.anthropic);
   // Cost preview inputs: the open paper's measured character count
   // (null until counted, 0 for scans) and the learned calibration.
   const [docChars, setDocChars] = useState<number | null>(null);

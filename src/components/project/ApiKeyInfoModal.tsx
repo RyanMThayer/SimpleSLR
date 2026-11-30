@@ -146,11 +146,11 @@ export default function ApiKeyInfoModal({
               </h3>
               <p className="text-zinc-600 dark:text-zinc-400">
                 One pass reads a single paper. Depending on paper
-                length, that is usually around a cent with GPT-5.6
-                Luna, roughly 5 to 15 cents with Claude Sonnet 5 or
-                GPT-5.6 Terra, a few tens of cents with Claude
-                Opus 5 or GPT-5.6 Sol, and about double that with
-                Claude Fable 5. The model picker shows a live
+                length, that is well under a cent with GPT-6 Luna,
+                roughly 5 to 15 cents with Claude Sonnet 5.5 or
+                GPT-6.2 Sol, around 10 to 30 cents with Claude
+                Opus 5.5, and about double that with Claude Fable
+                5.2 or GPT-6.2 Astra. The model picker shows a live
                 estimate for the paper you have open based on its
                 measured text. Response length is capped, so every
                 pass has a known maximum cost, shown when you hover
