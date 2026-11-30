@@ -45,6 +45,7 @@ import type {
   RecordRow,
 } from "@/lib/types";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { aiEnabled } from "@/lib/projectSettings";
 
 /**
  * The reading room: Webster and Watson concept coding done directly in
@@ -1853,6 +1854,7 @@ export default function ReadClient({
             </div>
 
             {/* ---------------- AI pass ---------------- */}
+            {aiEnabled(project) && (
             <div className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-1 flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -2016,6 +2018,7 @@ export default function ReadClient({
                 </div>
               )}
             </div>
+            )}
 
             {/* ---------------- About your API key ---------------- */}
             <ApiKeyInfoModal

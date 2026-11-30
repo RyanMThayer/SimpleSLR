@@ -16,9 +16,7 @@ export default function DashboardClient({ userId }: { userId: string }) {
   const [projects, setProjects] = useState<ProjectWithStats[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showCreate, setShowCreate] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
-  const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [showDelete, setShowDelete] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -100,22 +98,6 @@ export default function DashboardClient({ userId }: { userId: string }) {
     load();
   }, [load, retryTick]);
 
-  async function createProject(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    const supabase = createClient();
-    const { data, error } = await supabase.rpc("create_project", {
-      p_name: name,
-    });
-    setBusy(false);
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    router.push(`/projects/${data}`);
-  }
-
   async function joinProject(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -174,30 +156,14 @@ export default function DashboardClient({ userId }: { userId: string }) {
           Your reviews
         </h1>
         <div className="flex gap-2">
-          <button className={ghostBtn} onClick={() => { setShowJoin(!showJoin); setShowCreate(false); }}>
+          <button className={ghostBtn} onClick={() => setShowJoin(!showJoin)}>
             Join with code
           </button>
-          <button className={primaryBtn} onClick={() => { setShowCreate(!showCreate); setShowJoin(false); }}>
+          <Link href="/projects/new" className={primaryBtn}>
             New review
-          </button>
+          </Link>
         </div>
       </div>
-
-      {showCreate && (
-        <form onSubmit={createProject} className="mb-6 flex gap-2">
-          <input
-            className={inputCls}
-            placeholder="Review name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            autoFocus
-          />
-          <button className={primaryBtn} disabled={busy} type="submit">
-            Create
-          </button>
-        </form>
-      )}
 
       {showJoin && (
         <form onSubmit={joinProject} className="mb-6 flex gap-2">
@@ -239,6 +205,11 @@ export default function DashboardClient({ userId }: { userId: string }) {
               <h2 className="mb-1 font-serif font-semibold text-zinc-900 dark:text-zinc-50">
                 {p.name}
               </h2>
+              {p.description && (
+                <p className="mb-1 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">
+                  {p.description}
+                </p>
+              )}
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 {p.recordCount} records
                 {p.recordCount > 0 && (

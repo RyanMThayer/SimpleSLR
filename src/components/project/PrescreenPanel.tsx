@@ -13,6 +13,7 @@ import {
 } from "@/lib/prescreenCost";
 import { requiredFor, settledOutcome } from "@/lib/outcomes";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
+import { aiEnabled } from "@/lib/projectSettings";
 import type { Project } from "@/lib/types";
 
 /**
@@ -409,6 +410,9 @@ export default function PrescreenPanel({
 
   const btn =
     "rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800";
+
+  // AI turned off for this project: no prescreen, for anyone.
+  if (!aiEnabled(project)) return null;
 
   return (
     <>
