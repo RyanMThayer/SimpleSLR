@@ -28,7 +28,7 @@ create table if not exists public.appraisal_judgments (
   -- Null appraiser = the shared team appraisal; a uuid = that
   -- reviewer's own judgment in independent mode.
   appraiser_id uuid references public.profiles(id) on delete cascade,
-  verdict text not null check (verdict in ('yes', 'no', 'unclear', 'na')),
+  verdict text not null check (verdict in ('yes', 'partly', 'no', 'unclear', 'na')),
   updated_at timestamptz not null default now()
 );
 

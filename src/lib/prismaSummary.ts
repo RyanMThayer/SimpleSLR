@@ -75,6 +75,8 @@ export type FactSheetInput = {
   appraisal?: {
     instrument: string | null;
     independent: boolean;
+    /** Kitchenham and Charters scoring shown per study. */
+    scored?: boolean;
     questionCount: number;
     appraised: number;
     included: number;
@@ -381,6 +383,15 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
             : "one shared team appraisal per study",
         },
         { label: "Questions", value: String(ap.questionCount) },
+        ...(ap.scored
+          ? [
+              {
+                label: "Scoring",
+                value:
+                  "yes 1, partly 0.5, no and unclear 0 (Kitchenham and Charters 2007)",
+              },
+            ]
+          : []),
         {
           label: "Studies appraised",
           value: `${ap.appraised} of ${plural(ap.included, "included study", "included studies")}`,

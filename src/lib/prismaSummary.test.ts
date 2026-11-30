@@ -251,6 +251,23 @@ describe("buildPrismaFactSheet", () => {
       })
     );
     expect(zeroJudged.some((s) => s.item === "Item 11")).toBe(false);
+
+    const scored = buildPrismaFactSheet(
+      input({
+        appraisal: {
+          instrument: null,
+          independent: false,
+          scored: true,
+          questionCount: 11,
+          appraised: 3,
+          included: 3,
+        },
+      })
+    );
+    const scoring = scored
+      .find((s) => s.item === "Item 11")!
+      .rows.find((r) => r.label === "Scoring")!;
+    expect(scoring.value).toContain("partly 0.5");
   });
 
   it("shows inter-rater reliability rows only when supplied", () => {

@@ -104,7 +104,8 @@ export type Project = {
   created_at: string;
 };
 
-export type AppraisalVerdict = "yes" | "no" | "unclear" | "na";
+/** "partly" arrives with migration 0026 (Kitchenham and Charters scale). */
+export type AppraisalVerdict = "yes" | "partly" | "no" | "unclear" | "na";
 
 export type AppraisalQuestion = {
   id: string;

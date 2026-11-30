@@ -13,12 +13,62 @@ import type {
  * readers of a live Report do not see half-formed disagreements.
  */
 
-export const VERDICT_ORDER: AppraisalVerdict[] = ["yes", "no", "unclear", "na"];
+export const VERDICT_ORDER: AppraisalVerdict[] = [
+  "yes",
+  "partly",
+  "no",
+  "unclear",
+  "na",
+];
+
+/**
+ * Kitchenham and Charters (2007, section 6.3) score each checklist
+ * question Yes = 1, Partly = 0.5, No = 0. Unclear counts as 0 (the
+ * paper does not show the criterion is met); n/a drops the question
+ * from that study's maximum.
+ */
+export const VERDICT_SCORE: Record<AppraisalVerdict, number | null> = {
+  yes: 1,
+  partly: 0.5,
+  no: 0,
+  unclear: 0,
+  na: null,
+};
+
+export type QualityScore = { score: number; max: number };
+
+/**
+ * A study's quality score over its answered questions, or null when
+ * nothing scoreable was answered or reviewers still disagree on a
+ * question (the team resolves that first, as with screening).
+ */
+export function qualityScore(
+  cells: (AppraisalCell | null)[]
+): QualityScore | null {
+  let score = 0;
+  let max = 0;
+  for (const cell of cells) {
+    if (!cell) continue;
+    if (cell.disagreement) return null;
+    const v = VERDICT_SCORE[cell.verdicts[0]];
+    if (v === null) continue;
+    score += v;
+    max += 1;
+  }
+  return max > 0 ? { score, max } : null;
+}
+
+/** "8.5/11" style label. */
+export function formatScore(s: QualityScore): string {
+  return `${s.score}/${s.max}`;
+}
 
 export function verdictGlyph(v: AppraisalVerdict): string {
   switch (v) {
     case "yes":
       return "Y";
+    case "partly":
+      return "P";
     case "no":
       return "N";
     case "unclear":
@@ -45,6 +95,8 @@ export type AppraisalRow = {
   blinded: boolean;
   /** One cell per question, null when unanswered. */
   cells: (AppraisalCell | null)[];
+  /** Kitchenham and Charters quality score; null while disputed. */
+  score: QualityScore | null;
 };
 
 /**
@@ -116,6 +168,7 @@ export function buildAppraisalRows(input: {
       completeSets,
       blinded: independent && completeSets < unblindThreshold(memberCount),
       cells,
+      score: qualityScore(cells),
     });
   }
   return rows;
@@ -131,6 +184,12 @@ export function buildAppraisalRows(input: {
 export type AppraisalPreset = {
   id: string;
   name: string;
+  /**
+   * Whether the Report shows a per-study quality score. Kitchenham
+   * and Charters score their checklists; MMAT advises against an
+   * overall score, so its preset turns the score off.
+   */
+  scored: boolean;
   /** Stored as the project's instrument and shown on the Report. */
   instrument: string;
   /** Reference ids (see references.ts) to cite in the manuscript. */
@@ -142,12 +201,13 @@ export type AppraisalPreset = {
 export const APPRAISAL_PRESETS: AppraisalPreset[] = [
   {
     id: "dyba2008",
-    name: "IS / eGovernment empirical studies",
+    name: "Kitchenham and Charters quality checklist (IS / eGovernment)",
+    scored: true,
     instrument:
-      "Dybå and Dingsøyr (2008) quality criteria, following Kitchenham and Charters (2007)",
-    refIds: ["dyba2008", "kitchenham2007"],
+      "Kitchenham and Charters (2007) quality assessment, using the Dybå and Dingsøyr (2008) criteria",
+    refIds: ["kitchenham2007", "dyba2008"],
     summary:
-      "The 11 criteria widely reused in software engineering and IS reviews. Covers rigour, credibility and relevance for case studies, surveys, interviews and experiments.",
+      "Quality assessment as Kitchenham and Charters set out for SLRs in software engineering and IS: a checklist answered Yes / Partly / No and scored 1 / 0.5 / 0. The 11 questions are the Dybå and Dingsøyr criteria, built on that guideline and widely reused for case studies, surveys, interviews and experiments.",
     questions: [
       {
         label:
@@ -216,6 +276,7 @@ export const APPRAISAL_PRESETS: AppraisalPreset[] = [
   {
     id: "mmat2018",
     name: "Mixed methods studies (MMAT 2018)",
+    scored: false,
     instrument: "Mixed Methods Appraisal Tool (MMAT) version 2018, mixed methods category",
     refIds: ["hong2018"],
     summary:
@@ -259,3 +320,18 @@ export const APPRAISAL_PRESETS: AppraisalPreset[] = [
     ],
   },
 ];
+
+/** The preset whose instrument the project uses, if any. */
+export function presetForInstrument(
+  instrument: string | null | undefined
+): AppraisalPreset | undefined {
+  return APPRAISAL_PRESETS.find((p) => p.instrument === instrument);
+}
+
+/**
+ * Whether the Report scores studies. Custom question lists follow the
+ * Kitchenham and Charters default (scored); a preset can opt out.
+ */
+export function isScored(instrument: string | null | undefined): boolean {
+  return presetForInstrument(instrument)?.scored ?? true;
+}

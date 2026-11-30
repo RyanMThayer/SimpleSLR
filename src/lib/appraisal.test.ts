@@ -4,6 +4,9 @@ import { refById } from "./references";
 import {
   APPRAISAL_PRESETS,
   buildAppraisalRows,
+  formatScore,
+  isScored,
+  qualityScore,
   unblindThreshold,
   verdictGlyph,
 } from "./appraisal";
@@ -179,5 +182,51 @@ describe("appraisal presets", () => {
   it("carries all 11 Dybå and Dingsøyr criteria in the IS preset", () => {
     const is = APPRAISAL_PRESETS.find((p) => p.id === "dyba2008")!;
     expect(is.questions).toHaveLength(11);
+  });
+});
+
+describe("Kitchenham and Charters quality score", () => {
+  const cell = (...v: AppraisalVerdict[]) => ({
+    verdicts: v,
+    disagreement: v.length > 1,
+  });
+
+  it("scores yes 1, partly 0.5, no and unclear 0, and drops n/a", () => {
+    const s = qualityScore([
+      cell("yes"),
+      cell("partly"),
+      cell("no"),
+      cell("unclear"),
+      cell("na"),
+      null,
+    ])!;
+    expect(s).toEqual({ score: 1.5, max: 4 });
+    expect(formatScore(s)).toBe("1.5/4");
+  });
+
+  it("withholds the score while reviewers disagree or nothing is scoreable", () => {
+    expect(qualityScore([cell("yes"), cell("yes", "no")])).toBeNull();
+    expect(qualityScore([cell("na"), null])).toBeNull();
+  });
+
+  it("scores custom lists and the K&C preset, not MMAT", () => {
+    expect(isScored(null)).toBe(true);
+    expect(isScored("Our own checklist")).toBe(true);
+    for (const p of APPRAISAL_PRESETS) {
+      expect(isScored(p.instrument)).toBe(p.scored);
+    }
+    expect(APPRAISAL_PRESETS.find((p) => p.id === "mmat2018")!.scored).toBe(
+      false
+    );
+  });
+
+  it("carries the score on built rows", () => {
+    const rows = buildAppraisalRows({
+      questions: [q("a", 0), q("b", 1)],
+      judgments: [j("r1", "a", "yes", null), j("r1", "b", "partly", null)],
+      independent: false,
+      memberCount: 1,
+    });
+    expect(rows.get("r1")!.score).toEqual({ score: 1.5, max: 2 });
   });
 });

@@ -62,8 +62,11 @@ import type {
   ScreeningResolution,
 } from "@/lib/types";
 import {
-  APPRAISAL_PRESETS,
+  VERDICT_SCORE,
   buildAppraisalRows,
+  formatScore,
+  isScored,
+  presetForInstrument,
   verdictGlyph,
 } from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
@@ -990,6 +993,14 @@ export default function PrismaClient({ project }: { project: Project }) {
       if (!rec) continue;
       for (const [key, js] of byAppraiser) {
         const byQ = new Map(js.map((j) => [j.question_id, j.verdict]));
+        let sc = 0;
+        let mx = 0;
+        for (const v of byQ.values()) {
+          const pts = VERDICT_SCORE[v];
+          if (pts === null) continue;
+          sc += pts;
+          mx += 1;
+        }
         rows.push([
           rec.title,
           rec.authors,
@@ -997,6 +1008,7 @@ export default function PrismaClient({ project }: { project: Project }) {
           rec.doi,
           name(key === "__team__" ? null : key),
           ...qs.map((q) => byQ.get(q.id) ?? ""),
+          ...(appraisalScored ? [mx > 0 ? `${sc}/${mx}` : ""] : []),
           noteFor(recordId, key),
         ]);
       }
@@ -1005,7 +1017,16 @@ export default function PrismaClient({ project }: { project: Project }) {
     downloadFile(
       `${base}-appraisal.csv`,
       buildCsv(
-        ["title", "authors", "year", "doi", "appraiser", ...qs.map((q) => q.label), "note"],
+        [
+          "title",
+          "authors",
+          "year",
+          "doi",
+          "appraiser",
+          ...qs.map((q) => q.label),
+          ...(appraisalScored ? ["quality score"] : []),
+          "note",
+        ],
         rows
       ),
       "text/csv"
@@ -1287,6 +1308,7 @@ export default function PrismaClient({ project }: { project: Project }) {
   // Appraisal summary over the included set; blinding and mode
   // discipline live in buildAppraisalRows.
   const appraisalIndependent = project.appraisal_independent === true;
+  const appraisalScored = isScored(project.appraisal_instrument);
   const appraisalRows =
     project.appraisal_enabled === true &&
     data &&
@@ -1322,6 +1344,7 @@ export default function PrismaClient({ project }: { project: Project }) {
             ? {
                 instrument: project.appraisal_instrument ?? null,
                 independent: appraisalIndependent,
+                scored: appraisalScored,
                 questionCount: data.appraisalQuestions.length,
                 appraised: appraisalRows.size,
                 included: counts.ftIncluded,
@@ -1576,6 +1599,14 @@ export default function PrismaClient({ project }: { project: Project }) {
                           Q{i + 1}
                         </th>
                       ))}
+                      {appraisalScored && (
+                        <th
+                          title="Kitchenham and Charters score: Yes 1, Partly 0.5, No and Unclear 0, n/a left out"
+                          className="px-2 py-1.5 text-center font-medium text-zinc-500 dark:text-zinc-400"
+                        >
+                          Score
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -1594,7 +1625,10 @@ export default function PrismaClient({ project }: { project: Project }) {
                             </td>
                             {row.blinded ? (
                               <td
-                                colSpan={data.appraisalQuestions.length}
+                                colSpan={
+                                  data.appraisalQuestions.length +
+                                  (appraisalScored ? 1 : 0)
+                                }
                                 className="px-2 py-1.5 text-center text-xs italic text-zinc-500 dark:text-zinc-400"
                               >
                                 in progress ({row.completeSets} complete{" "}
@@ -1624,6 +1658,18 @@ export default function PrismaClient({ project }: { project: Project }) {
                                 </td>
                               ))
                             )}
+                            {!row.blinded && appraisalScored && (
+                              <td
+                                className="px-2 py-1.5 text-center font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200"
+                                title={
+                                  row.score
+                                    ? undefined
+                                    : "Resolve reviewer disagreements to score"
+                                }
+                              >
+                                {row.score ? formatScore(row.score) : "—"}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -1637,8 +1683,11 @@ export default function PrismaClient({ project }: { project: Project }) {
                   </p>
                 ))}
                 <p className="mt-1">
-                  Y yes · N no · ? unclear · n/a not applicable. Study
-                  notes are included in the CSV export below.
+                  Y yes · P partly · N no · ? unclear · n/a not
+                  applicable.
+                  {appraisalScored &&
+                    " Score follows Kitchenham and Charters (2007): Yes 1, Partly 0.5, No and Unclear 0, out of the questions that apply."}{" "}
+                  Study notes are included in the CSV export below.
                 </p>
               </div>
             </section>
@@ -1857,26 +1906,31 @@ export default function PrismaClient({ project }: { project: Project }) {
                     Critical appraisal
                   </h3>
                   <p>
-                    Included studies are appraised against a
-                    team-defined question list
+                    Following Kitchenham and Charters (2007, section
+                    6.3), each study read in full is assessed against a
+                    quality checklist
                     {project.appraisal_instrument
-                      ? ` adapted from ${project.appraisal_instrument} (cite the instrument itself)`
-                      : " (name and cite the instrument it was adapted from)"}
-                    , each question judged yes, no, unclear, or not
-                    applicable, with no summary score.{" "}
+                      ? ` (${project.appraisal_instrument})`
+                      : " defined by the team (name and cite the instrument it was adapted from)"}
+                    , each question answered yes, partly, no, unclear or
+                    not applicable.{" "}
+                    {appraisalScored
+                      ? "Answers are scored 1, 0.5 and 0 (unclear counts as 0, not applicable is left out) and reported as a score per study."
+                      : "No overall score is computed, as the instrument advises; each criterion is reported."}{" "}
                     {appraisalIndependent
-                      ? "Reviewers appraise independently; disagreements are shown side by side and discussed, and a study's judgments appear only once enough reviewers have finished."
+                      ? "Reviewers appraise independently; disagreements are shown side by side and resolved by discussion before a study is scored, and a study's judgments appear only once enough reviewers have finished."
                       : "The team records one shared appraisal per study."}{" "}
-                    Appraisal is descriptive and never feeds back into
-                    the selection counts.
+                    Quality is used to interpret and weigh the
+                    findings, not to change which studies were
+                    selected, so the selection counts above are
+                    unaffected.
                   </p>
                   <Sources
                     projectId={project.id}
                     ids={[
                       "page2021",
-                      ...(APPRAISAL_PRESETS.find(
-                        (p) => p.instrument === project.appraisal_instrument
-                      )?.refIds ?? ["kitchenham2007"]),
+                      ...(presetForInstrument(project.appraisal_instrument)
+                        ?.refIds ?? ["kitchenham2007"]),
                     ]}
                   />
                 </div>

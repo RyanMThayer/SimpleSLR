@@ -262,12 +262,13 @@ export default function SettingsClient({
             Quality appraisal
           </h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-300">
-            Assess the quality of each study you read in full against a
-            checklist, then report it on the Report page (PRISMA item
-            11). Owners pick a starter checklist in the reading room,
-            for example the Dybå and Dingsøyr criteria used in IS and
-            software engineering reviews, or MMAT for mixed methods,
-            and can edit every question. Appraisal is descriptive and
+            Assess the quality of each study you read in full, following
+            Kitchenham and Charters (2007): answer a checklist Yes /
+            Partly / No for each study and report a quality score on
+            the Report page (PRISMA item 11). Owners load the starter
+            checklist in the reading room (the Dybå and Dingsøyr
+            criteria for IS and eGovernment studies, or MMAT for mixed
+            methods) and can edit every question. Appraisal is descriptive and
             never changes screening outcomes. Turning it off hides it
             everywhere but keeps any judgments already recorded.
           </p>

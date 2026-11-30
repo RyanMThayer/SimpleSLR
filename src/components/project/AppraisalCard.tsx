@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import { btnSecondarySm } from "@/lib/ui";
 import {
   APPRAISAL_PRESETS,
+  VERDICT_SCORE,
+  isScored,
   verdictGlyph,
   VERDICT_ORDER,
   type AppraisalPreset,
@@ -323,6 +325,17 @@ export default function AppraisalCard({
   if (questions.length === 0 && !isOwner) return null;
 
   const answered = questions.filter((q) => myByQuestion.has(q.id)).length;
+  // Your own running Kitchenham and Charters score for this study.
+  let myScore = 0;
+  let myMax = 0;
+  for (const q of questions) {
+    const v = myByQuestion.get(q.id)?.verdict;
+    const pts = v ? VERDICT_SCORE[v] : null;
+    if (pts === null) continue;
+    myScore += pts;
+    myMax += 1;
+  }
+  const scored = isScored(instrumentLabel || null);
 
   return (
     <div className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
@@ -408,6 +421,7 @@ export default function AppraisalCard({
             <div className="mt-1 flex items-center justify-between gap-2">
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {answered}/{questions.length} answered
+                {scored && myMax > 0 && <> · score {myScore}/{myMax}</>}
                 {independent && others > 0 && (
                   <> · {others} teammate{others === 1 ? "" : "s"} appraised</>
                 )}

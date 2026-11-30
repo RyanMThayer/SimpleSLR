@@ -192,7 +192,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
           "Guidelines for performing systematic literature reviews in software engineering",
         venue:
           "EBSE Technical Report EBSE-2007-01, Keele University and Durham University",
-        note: "The SLR guideline used across software engineering and IS that makes study quality assessment a standard review step.",
+        note: "The SLR guideline used across software engineering and IS. Quality appraisal follows its section 6.3: a quality checklist per study, answered Yes / Partly / No and scored 1 / 0.5 / 0, used to interpret and weigh findings rather than to change which studies were selected.",
       },
       {
         id: "dyba2008",
