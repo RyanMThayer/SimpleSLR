@@ -93,18 +93,8 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
     ],
   },
   {
-    title: "Framing the question",
+    title: "Writing the review",
     refs: [
-      {
-        id: "richardson1995",
-        cite: "Richardson et al. 1995",
-        authors: "Richardson WS, Wilson MC, Nishikawa J, Hayward RS",
-        year: 1995,
-        title:
-          "The well-built clinical question: a key to evidence-based decisions",
-        venue: "ACP Journal Club 123(3):A12–A13",
-        note: "Origin of the PICO scheme behind the optional PICOT framing of the research question.",
-      },
       {
         id: "fain2025",
         cite: "Fain 2025",
@@ -113,7 +103,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         title: "How to write a systematic literature review",
         venue: "Sage Perspectives, April 3, 2025",
         url: "https://www.sagepub.com/explore-our-content/blogs/posts/sage-perspectives/2025/04/03/how-to-write-a-systematic-literature-review",
-        note: "A current walkthrough recommending PICOT framing, a priori criteria, and matrix tables for extraction.",
+        note: "A current walkthrough recommending a priori criteria and matrix tables for extraction.",
       },
     ],
   },

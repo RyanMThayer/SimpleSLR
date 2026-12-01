@@ -1,4 +1,4 @@
-import type { PicotFrame, ProjectDatabase, SearchConfig } from "./types";
+import type { ProjectDatabase, SearchConfig } from "./types";
 import { generateQuery, hydrateConfig } from "./searchQuery";
 import { modelLabel } from "./aiModels";
 import { kappaPhrase, type KappaResult } from "./kappa";
@@ -69,8 +69,6 @@ export type FactSheetInput = {
     ta: KappaResult | null;
     ft: KappaResult | null;
   };
-  /** Optional PICOT framing of the research question. */
-  picot?: Partial<PicotFrame> | null;
   /** Research objective and question as recorded (Item 4). */
   researchObjective?: string | null;
   researchQuestion?: string | null;
@@ -249,20 +247,6 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
   // Item 5: eligibility criteria.
   // ------------------------------------------------------------------
   const critRows: FactRow[] = [];
-  const picotParts: [string, string | undefined][] = [
-    ["Population", input.picot?.population],
-    ["Intervention", input.picot?.intervention],
-    ["Comparison", input.picot?.comparison],
-    ["Outcome", input.picot?.outcome],
-    ["Time frame", input.picot?.time],
-  ];
-  const picotSet = picotParts.filter(([, v]) => v?.trim());
-  if (picotSet.length > 0) {
-    critRows.push({
-      label: "Question framing (PICOT)",
-      value: picotSet.map(([k, v]) => `${k}: ${v!.trim()}`).join(" · "),
-    });
-  }
   critRows.push(
     {
       label: "Inclusion criteria",

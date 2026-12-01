@@ -71,19 +71,6 @@ export type ImportBatch = {
   created_at: string;
 };
 
-/**
- * Optional PICOT framing of the research question (population or
- * problem, intervention or interest, comparison, outcome, time).
- * Any part may be empty; IS reviews often use only a subset.
- */
-export type PicotFrame = {
-  population: string;
-  intervention: string;
-  comparison: string;
-  outcome: string;
-  time: string;
-};
-
 export type Project = {
   id: string;
   name: string;
@@ -99,8 +86,6 @@ export type Project = {
   ai_terms_acked_at?: string | null;
   research_objective: string | null;
   research_question: string | null;
-  /** Absent before migration 0024. */
-  picot?: Partial<PicotFrame> | null;
   /** Appraisal instrument name and mode; absent before migration 0025. */
   appraisal_instrument?: string | null;
   appraisal_independent?: boolean | null;

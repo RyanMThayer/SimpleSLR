@@ -1472,7 +1472,6 @@ export default function PrismaClient({ project }: { project: Project }) {
           inclusionCriteria: project.inclusion_criteria,
           reasonLabels: (data.reasons ?? []).map((r) => r.label),
           reliability: reliability ?? undefined,
-          picot: project.picot ?? null,
           researchObjective: project.research_objective,
           researchQuestion: project.research_question,
           registration: project.registration ?? null,
