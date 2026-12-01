@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { keyStoreFor } from "@/lib/aiModels";
 import ApiKeyInfoModal from "@/components/project/ApiKeyInfoModal";
+import { noAutofillSecret } from "@/lib/ui";
 
 /**
  * The one place API keys are managed. Keys live in this browser's
@@ -119,25 +120,38 @@ export default function ApiKeysCard() {
       />
       {row("anthropic", hasAnthropic)}
       {row("openai", hasOpenai)}
-      <div className="flex gap-1.5">
+      {/* Its own form so password managers do not pair this key field
+          with the text inputs above it as a username + password login. */}
+      <form
+        className="flex gap-1.5"
+        autoComplete="off"
+        data-1p-ignore="true"
+        data-lpignore="true"
+        data-bwignore="true"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
         <input
+          {...noAutofillSecret}
           type="password"
+          name="slr-ai-api-key"
+          id="slr-ai-api-key"
+          aria-label="AI provider API key"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") save();
-          }}
           placeholder="sk-... or sk-ant-..."
           className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
         />
         <button
-          onClick={save}
+          type="submit"
           disabled={!draft.trim()}
           className="rounded-md border border-zinc-300 px-4 text-sm text-zinc-700 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300"
         >
           Save
         </button>
-      </div>
+      </form>
       {msg && (
         <p className="text-sm text-emerald-600 dark:text-emerald-400">{msg}</p>
       )}

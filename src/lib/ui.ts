@@ -65,3 +65,28 @@ export const badgeConflict =
 /** Success or confirmation notice (teal, so emerald stays semantic). */
 export const noticeSuccess =
   "rounded-lg border border-teal-300 bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-200";
+
+/**
+ * Spread onto settings inputs that are NOT login fields (protocol link,
+ * keywords, names, tokens...) so browsers and password managers
+ * (Chrome, Safari, 1Password, LastPass, Bitwarden, Dashlane) stop
+ * filling the user's SimpleSLR username or password into them.
+ * Never use on the login or reset-password forms.
+ */
+export const noAutofill = {
+  autoComplete: "off",
+  "data-1p-ignore": "true",
+  "data-lpignore": "true",
+  "data-bwignore": "true",
+  "data-form-type": "other",
+} as const;
+
+/**
+ * For secret inputs (API keys, access tokens). Browsers ignore
+ * autocomplete="off" on password fields, but never fill a saved login
+ * into a "new-password" field.
+ */
+export const noAutofillSecret = {
+  ...noAutofill,
+  autoComplete: "new-password",
+} as const;

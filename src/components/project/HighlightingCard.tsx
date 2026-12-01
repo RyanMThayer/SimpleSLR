@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { mergeKeywords, seedKeywords } from "@/lib/keywordSeed";
+import { noAutofill } from "@/lib/ui";
 import type { Project, SearchConfig } from "@/lib/types";
 
 /**
@@ -132,6 +133,8 @@ export default function HighlightingCard({
           <label className="flex flex-col gap-1 text-xs font-medium text-zinc-700 dark:text-zinc-300">
             Include terms (comma separated)
             <input
+              {...noAutofill}
+              name="slr-include-terms"
               className={inputCls}
               value={includeKw}
               onChange={(e) => setIncludeKw(e.target.value)}
@@ -140,6 +143,8 @@ export default function HighlightingCard({
           <label className="flex flex-col gap-1 text-xs font-medium text-zinc-700 dark:text-zinc-300">
             Exclude terms (comma separated)
             <input
+              {...noAutofill}
+              name="slr-exclude-terms"
               className={inputCls}
               value={excludeKw}
               onChange={(e) => setExcludeKw(e.target.value)}

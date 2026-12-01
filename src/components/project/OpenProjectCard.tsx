@@ -17,6 +17,7 @@ import {
 } from "@/lib/openproject/stages";
 import type { Project, ProjectMember } from "@/lib/types";
 import { opApi } from "@/lib/openproject/clientApi";
+import { noAutofill, noAutofillSecret } from "@/lib/ui";
 
 type Options = {
   children: { id: number; subject: string }[];
@@ -426,6 +427,9 @@ export default function OpenProjectCard({
           <label className={labelCls}>
             OpenProject address
             <input
+              {...noAutofill}
+              type="url"
+              name="slr-openproject-url"
               className={inputCls}
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
@@ -436,8 +440,9 @@ export default function OpenProjectCard({
             API token
             <input
               className={inputCls}
+              {...noAutofillSecret}
               type="password"
-              autoComplete="off"
+              name="slr-openproject-token"
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder={link ? "Leave empty to keep the saved token" : "From Account settings > Access tokens > API"}
@@ -449,6 +454,9 @@ export default function OpenProjectCard({
           <label className={labelCls}>
             Work Package ID number
             <input
+              {...noAutofill}
+              name="slr-openproject-parent"
+              inputMode="numeric"
               className={inputCls}
               value={parent}
               onChange={(e) => setParent(e.target.value)}
