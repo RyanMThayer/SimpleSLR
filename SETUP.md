@@ -72,3 +72,12 @@ Worth adding if the team prefers one click sign in. The app code needs a small c
 ### Teammates
 
 Teammates need no setup at all. They just open the site and create an account.
+
+### OpenProject integration (~5 minutes)
+
+Lets a review link to one work package in a team's OpenProject plan (dates and assignees flow in, progress flows out). The guide for project managers is in the app at `/help/openproject`.
+
+1. Run `supabase/migrations/0031_openproject.sql` in the Supabase SQL Editor.
+2. In Vercel, add the environment variable `OPENPROJECT_SECRET_KEY` with a long random value (for example the output of `openssl rand -hex 32`). It encrypts the stored OpenProject tokens and derives the webhook secrets, so changing it later means every review has to reconnect.
+3. For instant updates through OpenProject webhooks, `SUPABASE_SERVICE_ROLE_KEY` must also be set (the same key the invite emails and account deletion use). Without it, schedules refresh whenever someone opens the review.
+4. Redeploy.
