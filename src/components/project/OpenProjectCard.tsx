@@ -447,12 +447,12 @@ export default function OpenProjectCard({
             </span>
           </label>
           <label className={labelCls}>
-            SLR work package (ID or link)
+            Work Package ID number
             <input
               className={inputCls}
               value={parent}
               onChange={(e) => setParent(e.target.value)}
-              placeholder="Paste the work package link, or its ID"
+              placeholder="e.g. 1234 (the number in the work package's URL)"
             />
           </label>
           <div className="flex gap-2">

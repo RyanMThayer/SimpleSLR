@@ -19,7 +19,9 @@ export default function OpenProjectHelpPage() {
         <ol className="list-decimal space-y-3 pl-5">
           <li>
             <b>Create a work package for the review.</b> In your OpenProject project, add a work package called
-            &ldquo;Literature review&rdquo; and copy its link from the address bar.
+            &ldquo;Literature review&rdquo; and note its Work Package ID number. It is the number shown next to
+            the work package, and the number at the end of its URL, such as{" "}
+            <code className={code}>.../work_packages/1234</code>.
           </li>
           <li>
             <b>Create an API token.</b> In OpenProject, open <i>Account settings &gt; Access tokens</i>, click{" "}
@@ -29,7 +31,7 @@ export default function OpenProjectHelpPage() {
             <b>Connect it in SimpleSLR.</b> Open <i>Project settings &gt; OpenProject</i> and paste three things:
             your OpenProject address (for example{" "}
             <code className={code}>https://organization.openproject.com/projects/project</code>), the token, and
-            the work package link. Click <b>Connect</b>, then pick which stages to track.
+            the Work Package ID number. Click <b>Connect</b>, then pick which stages to track.
           </li>
         </ol>
         <p>That&apos;s it. Plan dates and assignees in OpenProject as usual; SimpleSLR keeps the progress up to date.</p>
@@ -89,15 +91,6 @@ export default function OpenProjectHelpPage() {
           The token is encrypted on the SimpleSLR server and never shown again. Browsers never hold it. Webhook
           calls need a valid signature (<code className={code}>X-OP-Signature</code>). Disconnecting deletes the
           token; nothing in OpenProject is deleted.
-        </p>
-      </LegalSection>
-
-      <LegalSection heading="For the site operator">
-        <p>
-          The integration needs database migration <code className={code}>0031_openproject.sql</code> and an{" "}
-          <code className={code}>OPENPROJECT_SECRET_KEY</code> environment variable (a long random string; it
-          encrypts tokens and derives webhook secrets, so changing it means reconnecting every link). Webhooks
-          additionally need <code className={code}>SUPABASE_SERVICE_ROLE_KEY</code>.
         </p>
       </LegalSection>
     </LegalPage>
