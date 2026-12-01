@@ -10,7 +10,11 @@ const code = "rounded bg-zinc-100 px-1 py-0.5 font-mono text-[12.5px] dark:bg-zi
 
 export default function OpenProjectHelpPage() {
   return (
-    <LegalPage title="Connecting OpenProject" updated="December 1, 2026">
+    <LegalPage
+      title="Connecting OpenProject"
+      updated="December 1, 2026"
+      back={{ label: "Back", fallback: "/dashboard" }}
+    >
       <LegalSection heading="What the link does">
         <p>
           A systematic literature review is often one part of a bigger plan, such as a thesis or a funded

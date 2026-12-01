@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import SiteFooter from "@/components/SiteFooter";
+import BackLink from "@/components/BackLink";
 
 /**
  * Shared shell for the legal pages (/privacy, /terms, /imprint):
@@ -10,20 +11,26 @@ export default function LegalPage({
   title,
   updated,
   children,
+  back,
 }: {
   title: string;
   updated: string;
   children: ReactNode;
+  /** Return to the previous page instead of the home page (help pages). */
+  back?: { label: string; fallback: string };
 }) {
+  const backCls =
+    "text-sm text-zinc-500 underline-offset-4 hover:text-zinc-700 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200";
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
-        <Link
-          href="/"
-          className="text-sm text-zinc-500 underline-offset-4 hover:text-zinc-700 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200"
-        >
-          &larr; SimpleSLR
-        </Link>
+        {back ? (
+          <BackLink fallback={back.fallback} label={back.label} className={backCls} />
+        ) : (
+          <Link href="/" className={backCls}>
+            &larr; SimpleSLR
+          </Link>
+        )}
         <h1 className="mt-5 font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           {title}
         </h1>

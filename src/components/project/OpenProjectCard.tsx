@@ -323,7 +323,7 @@ export default function OpenProjectCard({
         such as &ldquo;Literature review&rdquo; inside a thesis or research project. SimpleSLR only touches that
         work package and the stage subtasks under it. OpenProject owns the dates and assignees; SimpleSLR keeps %
         complete, the status and short progress comments up to date.{" "}
-        <Link href="/help/openproject" className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
+        <Link href={`/help/openproject?from=${project.id}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
           Setup guide for your project manager
         </Link>
       </p>
