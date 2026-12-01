@@ -26,11 +26,11 @@ const FEATURES = [
   },
   {
     title: "Optional AI assistance",
-    body: "A prescreen and concept suggestions, run with your own API key under a prescribed methodology: unanimous multi pass removal rules, auditable votes, and disclosure text for the methods section.",
+    body: "Turn AI on or off when you set up a review. When it's on, AI prescreens titles and abstracts and suggests concepts with verified quotes, using your own API key. Your team makes every final decision. The audit log and report show which stages used AI, so you can also prove none did.",
   },
   {
     title: "Privacy and data handling",
-    body: "The site serves no ads and runs no analytics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, and review data exports as CSV at any time.",
+    body: "The site serves no ads and uses only cookieless, aggregate page view statistics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, and review data exports as CSV at any time.",
   },
 ];
 
