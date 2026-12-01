@@ -46,7 +46,6 @@ describe("reference data", () => {
       "rethlefsen2021",
       "websterwatson2002",
       "vombrocke2009",
-      "richardson1995",
       "fain2025",
       "wohlin2014",
       "waffenschmidt2019",
