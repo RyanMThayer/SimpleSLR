@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { requiredFor, settledOutcome } from "@/lib/outcomes";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
+import ScheduleCard from "@/components/project/ScheduleCard";
 import type { PicotFrame, Project, ProjectMember } from "@/lib/types";
 
 /** PICOT parts in display order, with the labels shown in the UI. */
@@ -564,6 +565,8 @@ export default function ProjectHome({
           </div>
         )}
       </section>
+
+      <ScheduleCard projectId={project.id} userId={userId} members={members} />
 
       <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
         The review

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="November 30, 2026">
+    <LegalPage title="Privacy policy" updated="December 1, 2026">
       <LegalSection heading="Who is responsible">
         <p>
           SimpleSLR (simpleslr.de) is operated by Ryan Thayer,
@@ -91,6 +91,22 @@ export default function PrivacyPage() {
           about people. Every AI mark is visible, auditable, and
           reversible by the review team, and no automated decision
           within the meaning of Art. 22 GDPR is made about you.
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="OpenProject integration">
+        <p>
+          A review owner can link a review to their team&apos;s own
+          OpenProject instance. Only then does SimpleSLR&apos;s server
+          send that review&apos;s stage progress (percentages, statuses
+          and short count summaries such as &ldquo;412 of 980
+          screened&rdquo;) to the linked work packages, and read back
+          their dates, assignee names and the OpenProject users of that
+          project for the optional team mapping. No record titles,
+          abstracts, decisions or full texts are sent. The API token is
+          stored encrypted and is deleted when the owner disconnects.
+          The legal basis is Art. 6(1)(f) GDPR (the team&apos;s interest
+          in coordinating its own project plan).
         </p>
       </LegalSection>
 

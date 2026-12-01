@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ThemeMenu from "@/components/ThemeMenu";
+import OpenProjectAutoSync from "@/components/project/OpenProjectAutoSync";
 
 export default function AppHeader({
   email,
@@ -32,6 +33,7 @@ export default function AppHeader({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-4">
+        {projectId && <OpenProjectAutoSync projectId={projectId} />}
         <ThemeMenu email={email} />
       </div>
     </header>
