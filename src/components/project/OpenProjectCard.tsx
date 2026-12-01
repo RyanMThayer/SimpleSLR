@@ -319,12 +319,10 @@ export default function OpenProjectCard({
     <div>
       <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">OpenProject</h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
-        Link this review to the one work package that stands for the SLR in your team&apos;s OpenProject plan,
-        such as &ldquo;Literature review&rdquo; inside a thesis or research project. SimpleSLR only touches that
-        work package and the stage subtasks under it. OpenProject owns the dates and assignees; SimpleSLR keeps %
-        complete, the status and short progress comments up to date.{" "}
+        Link this review to one &ldquo;Literature review&rdquo; work package in OpenProject. Dates and assignees
+        come from OpenProject; SimpleSLR keeps the progress up to date there.{" "}
         <Link href={`/help/openproject?from=${project.id}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
-          Setup guide for your project manager
+          3-step setup guide
         </Link>
       </p>
     </div>
@@ -431,18 +429,18 @@ export default function OpenProjectCard({
               className={inputCls}
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://yourteam.openproject.com"
+              placeholder="https://organization.openproject.com/projects/project"
             />
           </label>
           <label className={labelCls}>
-            API token of the sync user
+            API token
             <input
               className={inputCls}
               type="password"
               autoComplete="off"
               value={token}
               onChange={(e) => setToken(e.target.value)}
-              placeholder={link ? "Leave empty to keep the saved token" : "From My account > Access tokens"}
+              placeholder={link ? "Leave empty to keep the saved token" : "From Account settings > Access tokens > API"}
             />
             <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
               Encrypted and kept on the server. Nobody, including owners, can read it back.
@@ -454,7 +452,7 @@ export default function OpenProjectCard({
               className={inputCls}
               value={parent}
               onChange={(e) => setParent(e.target.value)}
-              placeholder="e.g. 1234, or paste the work package's URL"
+              placeholder="Paste the work package link, or its ID"
             />
           </label>
           <div className="flex gap-2">

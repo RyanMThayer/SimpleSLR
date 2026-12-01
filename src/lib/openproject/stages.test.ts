@@ -107,6 +107,8 @@ describe("parsing", () => {
     expect(normalizeBaseUrl("myteam.openproject.com")).toBe("https://myteam.openproject.com");
     expect(normalizeBaseUrl("https://op.uni.de/openproject/api/v3/")).toBe("https://op.uni.de/openproject");
     expect(normalizeBaseUrl("https://op.uni.de/projects/thesis/work_packages/12")).toBe("https://op.uni.de");
+    expect(normalizeBaseUrl("https://organization.openproject.com/projects/project")).toBe("https://organization.openproject.com");
+    expect(normalizeBaseUrl("https://organization.openproject.com/projects/project/")).toBe("https://organization.openproject.com");
     expect(normalizeBaseUrl("http://op.uni.de")).toBeNull();
     expect(normalizeBaseUrl("http://localhost:8080")).toBe("http://localhost:8080");
     expect(normalizeBaseUrl("")).toBeNull();
@@ -115,6 +117,7 @@ describe("parsing", () => {
     expect(parseWpId("1234")).toBe(1234);
     expect(parseWpId("#88")).toBe(88);
     expect(parseWpId("https://x.openproject.com/projects/a/work_packages/57/activity")).toBe(57);
+    expect(parseWpId("https://x.openproject.com/wp/58")).toBe(58);
     expect(parseWpId("https://x.openproject.com/work_packages/details/91/overview")).toBe(91);
     expect(parseWpId("abc")).toBeNull();
     expect(parseWpId("0")).toBeNull();

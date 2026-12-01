@@ -29,6 +29,12 @@ const FEATURES = [
     body: "Turn AI on or off when you set up a review. When it's on, AI prescreens titles and abstracts and suggests concepts with verified quotes, using your own API key. Your team makes every final decision. The audit log and report show which stages used AI, so you can also prove none did.",
   },
   {
+    title: "Integrates with OpenProject",
+    body: "Link a review to a work package in OpenProject in three steps. Dates and assignees come from OpenProject, and SimpleSLR keeps the stage progress up to date there.",
+    href: "/help/openproject",
+    cta: "See the setup guide",
+  },
+  {
     title: "Privacy and data handling",
     body: "The site serves no ads and uses only cookieless, aggregate page view statistics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, and review data exports as CSV at any time.",
   },
@@ -144,6 +150,14 @@ export default function Home() {
                 <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
                   {f.body}
                 </p>
+                {"href" in f && f.href && (
+                  <Link
+                    href={f.href}
+                    className="mt-2 inline-block text-sm font-medium text-teal-700 underline underline-offset-2 dark:text-teal-400"
+                  >
+                    {f.cta}
+                  </Link>
+                )}
               </div>
             ))}
           </div>
