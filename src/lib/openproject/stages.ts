@@ -313,7 +313,7 @@ export function normalizeBaseUrl(raw: string): string | null {
  */
 export function parseWpId(raw: string): number | null {
   const s = raw.trim();
-  const m = s.match(/work_packages\/(?:details\/)?(\d+)/) ?? s.match(/^#?(\d+)$/);
+  const m = s.match(/\/(?:work_packages|wp)\/(?:details\/)?(\d+)/) ?? s.match(/^#?(\d+)$/);
   if (!m) return null;
   const n = Number(m[1]);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
