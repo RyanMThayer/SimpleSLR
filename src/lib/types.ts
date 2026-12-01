@@ -88,6 +88,9 @@ export type Project = {
    * migration 0027, which reads as on.
    */
   ai_enabled?: boolean | null;
+  /** Who confirmed the AI terms notice, and when; absent before 0028. */
+  ai_terms_acked_by?: string | null;
+  ai_terms_acked_at?: string | null;
   research_objective: string | null;
   research_question: string | null;
   /** Absent before migration 0024. */
@@ -178,6 +181,12 @@ export type RecordRow = {
   norm_title: string | null;
   norm_doi: string | null;
   created_at: string;
+  /** Open access status from OpenAlex by DOI; absent before migration 0028. */
+  oa_is_oa?: boolean | null;
+  oa_status?: string | null;
+  oa_license?: string | null;
+  oa_url?: string | null;
+  oa_checked_at?: string | null;
 };
 
 export type ExclusionReason = {

@@ -48,6 +48,8 @@ import type {
 } from "@/lib/types";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { aiEnabled } from "@/lib/projectSettings";
+import FulltextAiWarning, { type WarnPaper } from "@/components/project/FulltextAiWarning";
+import { CLEARANCE_LABEL, aiClearance, licenseLabel } from "@/lib/openAccess";
 
 /**
  * The reading room: Webster and Watson concept coding done directly in
@@ -569,6 +571,8 @@ export default function ReadClient({
   // which lives only in this browser's localStorage.
   const [suggestions, setSuggestions] = useState<ConceptSuggestion[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
+  // Open access warning before full text goes to AI (migration 0028).
+  const [oaWarn, setOaWarn] = useState<WarnPaper | null>(null);
   const [aiMsg, setAiMsg] = useState<string | null>(null);
   const [aiErr, setAiErr] = useState(false);
   const [hasKey, setHasKey] = useState(false);
@@ -1462,7 +1466,24 @@ export default function ReadClient({
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!data || data.error) {
+      if (res.status === 409 && data?.needsAck && data.paper) {
+        // Not openly licensed: ask before any full text is sent.
+        setAiMsg(null);
+        setOaWarn(data.paper as WarnPaper);
+        setPapers((rs) =>
+          (rs ?? []).map((r) =>
+            r.id === data.paper.id
+              ? {
+                  ...r,
+                  oa_status: data.paper.oa_status,
+                  oa_license: data.paper.oa_license,
+                  oa_url: data.paper.oa_url,
+                  oa_checked_at: r.oa_checked_at ?? new Date().toISOString(),
+                }
+              : r
+          )
+        );
+      } else if (!data || data.error) {
         setAiErr(true);
         setAiMsg(
           data?.error ??
@@ -1946,6 +1967,32 @@ export default function ReadClient({
                   AI to read — attach one in the records table first.
                 </p>
               )}
+              {current?.fulltext_path && current.oa_checked_at && (
+                <p
+                  className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400"
+                  title="Open access status from OpenAlex, by DOI. Papers without an open license ask before their full text is sent."
+                >
+                  Open access: {CLEARANCE_LABEL[aiClearance(current)]}
+                  {licenseLabel(current.oa_license)
+                    ? ` (${licenseLabel(current.oa_license)})`
+                    : ""}
+                </p>
+              )}
+              <FulltextAiWarning
+                open={oaWarn !== null}
+                projectId={project.id}
+                papers={oaWarn ? [oaWarn] : []}
+                onCancel={() => setOaWarn(null)}
+                onDone={(ids) => {
+                  setOaWarn(null);
+                  if (ids.length > 0) {
+                    void runAiPass();
+                  } else {
+                    setAiErr(false);
+                    setAiMsg("Skipped: this paper's full text was not sent to AI.");
+                  }
+                }}
+              />
               {aiMsg &&
                 (aiErr ? (
                   <p className="mt-1.5 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
