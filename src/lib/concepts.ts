@@ -77,7 +77,11 @@ export function buildMatrixCsv(
 export function buildExcerptsCsv(
   records: RecordRow[],
   concepts: Concept[],
-  excerpts: ConceptExcerpt[]
+  excerpts: ConceptExcerpt[],
+  /** Excerpt id to its AI origin (e.g. "AI suggested (Claude Opus
+   * 5.5), accepted by Ana"); excerpts not in the map were coded by a
+   * person. When omitted, the Origin column is left out. */
+  aiOrigin?: Map<string, string>
 ): string {
   const recById = new Map(records.map((r) => [r.id, r]));
   const conById = new Map(concepts.map((c) => [c.id, c]));
@@ -92,11 +96,23 @@ export function buildExcerptsCsv(
         r.year,
         e.page,
         e.quote,
+        ...(aiOrigin ? [aiOrigin.get(e.id) ?? "researcher"] : []),
       ];
     })
     .sort((a, b) =>
       String(a[0]).localeCompare(String(b[0])) ||
       String(a[1]).localeCompare(String(b[1]))
     );
-  return buildCsv(["Concept", "Title", "Authors", "Year", "Page", "Quote"], rows);
+  return buildCsv(
+    [
+      "Concept",
+      "Title",
+      "Authors",
+      "Year",
+      "Page",
+      "Quote",
+      ...(aiOrigin ? ["Origin"] : []),
+    ],
+    rows
+  );
 }

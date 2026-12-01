@@ -233,6 +233,29 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         doi: "10.1002/jrsm.1715",
         note: "Evidence that LLM screening is usable but error-prone; the reason the prescreen only removes records on unanimous, evidence-cited votes and leaves every other decision to humans.",
       },
+      {
+        id: "holst2025",
+        cite: "Holst et al. 2025",
+        authors: "Holst D, Moenck K, Koch J, Schmedemann O, Schüppstuhl T",
+        year: 2025,
+        title:
+          "Transparent reporting of AI in systematic literature reviews: development of the PRISMA-trAIce checklist",
+        venue: "JMIR AI 4:e80247",
+        doi: "10.2196/80247",
+        note: "The PRISMA 2020 extension for reporting AI use that the Report's Use of AI section follows: tool, version and dates, stage and task, prompts and parameters, human oversight, validation results, and AI-versus-human decisions in the flow diagram.",
+      },
+      {
+        id: "flemyng2025",
+        cite: "Flemyng et al. 2025",
+        authors:
+          "Flemyng E, Noel-Storr A, Macura B, Gartlehner G, Thomas J, Meerpohl JJ, et al.",
+        year: 2025,
+        title:
+          "Position statement on artificial intelligence (AI) use in evidence synthesis across Cochrane, the Campbell Collaboration, JBI, and the Collaboration for Environmental Evidence 2025",
+        venue: "JBI Evidence Synthesis 23(11):2162–2166",
+        doi: "10.11124/JBIES-25-00480",
+        note: "The joint position, based on the RAISE recommendations, that any AI use which makes or suggests judgments must be reported with names, versions and dates, the steps affected, how outputs were verified, and limitations; why the Report states per stage whether AI was used.",
+      },
     ],
   },
 ];

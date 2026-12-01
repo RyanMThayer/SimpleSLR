@@ -14,7 +14,14 @@ import {
   buildPrismaFactSheet,
   factSheetText,
   formatLongDate,
+  type AiUsage,
 } from "@/lib/prismaSummary";
+import {
+  LOG_HEADER,
+  buildScreeningLog,
+  logRowCells,
+  overruledAiRemovals,
+} from "@/lib/auditLog";
 import { stageKappa } from "@/lib/kappa";
 import { refById } from "@/lib/references";
 
@@ -49,6 +56,8 @@ import {
 import { systemPrompt as aipassSystemPrompt, vocabBlock } from "@/lib/aipass";
 import PromptDisclosure from "@/components/project/PromptDisclosure";
 import type {
+  AuditEvent,
+  PrescreenRun,
   AppraisalJudgment,
   AppraisalNote,
   AppraisalQuestion,
@@ -91,7 +100,103 @@ type Data = {
   appraisalQuestions: AppraisalQuestion[];
   appraisalJudgments: AppraisalJudgment[];
   appraisalNotes: AppraisalNote[];
+  /** Trigger-written history (migration 0029); null before it. */
+  audit: AuditEvent[] | null;
+  /** What the AI features did, from their ledgers. */
+  ai: AiUsage;
+  excerptsCount: number;
 };
+
+type ExtractionRow = {
+  model: string;
+  model_version: string | null;
+  prompt_version: string;
+  created_at: string;
+};
+type SuggestionRow = { status: string; model: string | null; created_at: string };
+
+const day = (iso: string) => iso.slice(0, 10);
+function dateSpan(dates: string[]): { first: string | null; last: string | null } {
+  if (dates.length === 0) return { first: null, last: null };
+  const sorted = [...dates].sort();
+  return { first: day(sorted[0]), last: day(sorted[sorted.length - 1]) };
+}
+
+/** Assemble the AI usage summary from the stored ledgers. */
+function buildAiUsage(
+  extractions: ExtractionRow[],
+  runs: PrescreenRun[],
+  suggestions: SuggestionRow[],
+  records: RecordRow[],
+  audit: AuditEvent[] | null
+): AiUsage {
+  const removedNow = records.filter((r) => r.status === "prescreen_excluded").length;
+  const liveRuns = runs.filter((r) => r.mode === "live");
+  const validations = runs
+    .filter((r) => r.mode === "validate")
+    .sort((a, b) => b.started_at.localeCompare(a.started_at));
+  const usedPrescreen =
+    extractions.length > 0 || runs.length > 0 || removedNow > 0;
+  const uniq = (xs: (string | null | undefined)[]) =>
+    [...new Set(xs.filter((x): x is string => !!x))].sort();
+  const psSpan = dateSpan([
+    ...extractions.map((e) => e.created_at),
+    ...liveRuns.map((r) => r.started_at),
+  ]);
+  const v = validations[0];
+  const sgSpan = dateSpan(suggestions.map((x) => x.created_at));
+  return {
+    prescreen: usedPrescreen
+      ? {
+          models: uniq([
+            ...extractions.map((e) => e.model),
+            ...runs.flatMap((r) => r.models),
+          ]),
+          modelVersions: uniq(extractions.map((e) => e.model_version)),
+          promptVersions: uniq([
+            ...extractions.map((e) => e.prompt_version),
+            ...runs.map((r) => r.prompt_version),
+          ]),
+          firstDate: psSpan.first,
+          lastDate: psSpan.last,
+          removedNow,
+          overruled: audit ? overruledAiRemovals(audit).size : null,
+          validation: v
+            ? {
+                date: day(v.started_at),
+                evaluated: v.evaluated,
+                humanIncluded: v.human_included ?? 0,
+                humanIncludedRemoved: v.human_included_removed ?? 0,
+                wouldRemove: v.removed,
+              }
+            : null,
+        }
+      : null,
+    conceptPass:
+      suggestions.length > 0
+        ? {
+            models: uniq(suggestions.map((x) => x.model)),
+            firstDate: sgSpan.first,
+            lastDate: sgSpan.last,
+            suggested: suggestions.length,
+            accepted: suggestions.filter((x) => x.status === "accepted").length,
+            rejected: suggestions.filter((x) => x.status === "rejected").length,
+            pending: suggestions.filter((x) => x.status === "pending").length,
+          }
+        : null,
+  };
+}
+
+/** Rows of a table that may not exist yet (pre-migration): empty. */
+async function fetchOptional<T>(
+  build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<T[] | null> {
+  try {
+    return await fetchPaged<T>(build);
+  } catch {
+    return null;
+  }
+}
 
 /** One PRISMA 2020 arm: via databases, or via other methods (snowballing). */
 type ArmCounts = {
@@ -857,7 +962,36 @@ export default function PrismaClient({ project }: { project: Project }) {
       } catch {
         // Pre-migration; leave empty.
       }
+      // AI ledgers and the audit history (0016, 0018, 0029). Missing
+      // tables read as "never used" / "no history yet".
+      const [extractions, runs, suggestions, audit, excerptsQ] = await Promise.all([
+        fetchOptional<ExtractionRow>((f, t) =>
+          supabase.from("prescreen_extractions").select("model, model_version, prompt_version, created_at").eq("project_id", project.id).order("created_at").range(f, t)
+        ),
+        fetchOptional<PrescreenRun>((f, t) =>
+          supabase.from("prescreen_runs").select("*").eq("project_id", project.id).order("started_at").range(f, t)
+        ),
+        fetchOptional<SuggestionRow>((f, t) =>
+          supabase.from("concept_suggestions").select("status, model, created_at").eq("project_id", project.id).order("created_at").range(f, t)
+        ),
+        fetchOptional<AuditEvent>((f, t) =>
+          supabase.from("audit_events").select("*").eq("project_id", project.id).order("id").range(f, t)
+        ),
+        supabase
+          .from("concept_excerpts")
+          .select("id", { count: "exact", head: true })
+          .eq("project_id", project.id),
+      ]);
       const d: Data = {
+        audit,
+        ai: buildAiUsage(
+          extractions ?? [],
+          runs ?? [],
+          suggestions ?? [],
+          records,
+          audit
+        ),
+        excerptsCount: excerptsQ.count ?? 0,
         records,
         decisions,
         resolutions,
@@ -905,14 +1039,29 @@ export default function PrismaClient({ project }: { project: Project }) {
         return [];
       }
     };
-    const [concepts, conceptTags, conceptExcerpts, snowballLinks, inclusionCodes] =
-      await Promise.all([
-        fetchAll("concepts"),
-        fetchAll("concept_tags"),
-        fetchAll("concept_excerpts"),
-        fetchAll("snowball_links"),
-        fetchAll("inclusion_codes"),
-      ]);
+    const [
+      concepts,
+      conceptTags,
+      conceptExcerpts,
+      snowballLinks,
+      inclusionCodes,
+      conceptSuggestions,
+      prescreenVotes,
+      prescreenExtractions,
+      prescreenRuns,
+      memberRoles,
+    ] = await Promise.all([
+      fetchAll("concepts"),
+      fetchAll("concept_tags"),
+      fetchAll("concept_excerpts"),
+      fetchAll("snowball_links"),
+      fetchAll("inclusion_codes"),
+      fetchAll("concept_suggestions"),
+      fetchAll("prescreen_votes"),
+      fetchAll("prescreen_extractions"),
+      fetchAll("prescreen_runs"),
+      fetchAll("project_members"),
+    ]);
     downloadFile(
       `${base}-backup.json`,
       JSON.stringify(
@@ -923,8 +1072,20 @@ export default function PrismaClient({ project }: { project: Project }) {
           batches: data.batches,
           records: data.records,
           decisions: data.decisions,
+          resolutions: [...data.resolutions.values()],
           reasons: data.reasons,
           members: [...data.profiles.values()],
+          member_roles: memberRoles,
+          appraisal_questions: data.appraisalQuestions,
+          appraisal_judgments: data.appraisalJudgments,
+          appraisal_notes: data.appraisalNotes,
+          // AI ledgers: every prescreen vote, extraction and run, and
+          // every concept pass suggestion with its outcome.
+          prescreen_runs: prescreenRuns,
+          prescreen_extractions: prescreenExtractions,
+          prescreen_votes: prescreenVotes,
+          concept_suggestions: conceptSuggestions,
+          audit_events: data.audit ?? [],
           concepts,
           concept_tags: conceptTags,
           concept_excerpts: conceptExcerpts,
@@ -1038,6 +1199,7 @@ export default function PrismaClient({ project }: { project: Project }) {
     const taMap = decisionsByRecord(data.decisions, "title_abstract");
     const ftMap = decisionsByRecord(data.decisions, "full_text");
     const reasonLabel = new Map(data.reasons.map((r) => [r.id, r.label]));
+    const overruled = overruledAiRemovals(data.audit ?? []);
     const rows = data.records.map((r) => {
       const ta = settledOutcome(
         taMap.get(r.id) ?? [],
@@ -1051,10 +1213,31 @@ export default function PrismaClient({ project }: { project: Project }) {
             data.requiredFt
           )
         : "";
-      const taReasons = (taMap.get(r.id) ?? [])
-        .filter((d) => d.reason_id)
-        .map((d) => reasonLabel.get(d.reason_id!) ?? "")
-        .join("; ");
+      const reasonsOf = (list: ScreeningDecision[]) =>
+        [...new Set(
+          list
+            .filter((d) => d.decision === "exclude" && d.reason_id)
+            .map((d) => reasonLabel.get(d.reason_id!) ?? "")
+        )].join("; ");
+      const taRes = data.resolutions.get(resKey("title_abstract", r.id));
+      const ftRes = data.resolutions.get(resKey("full_text", r.id));
+      // A resolution's reason is the team's; otherwise every
+      // reviewer's cited reason.
+      const taReasons =
+        taRes?.decision === "exclude" && taRes.reason_id
+          ? (reasonLabel.get(taRes.reason_id) ?? "")
+          : reasonsOf(taMap.get(r.id) ?? []);
+      const ftReasons = !counts.taRecordIds.has(r.id)
+        ? ""
+        : ftRes?.decision === "exclude" && ftRes.reason_id
+          ? (reasonLabel.get(ftRes.reason_id) ?? "")
+          : reasonsOf(ftMap.get(r.id) ?? []);
+      const aiInvolvement =
+        r.status === "prescreen_excluded"
+          ? "removed by AI prescreen"
+          : overruled.has(r.id)
+            ? "removed by AI prescreen, returned to human screening by a reviewer"
+            : "";
       return [
         r.title,
         r.authors,
@@ -1067,6 +1250,8 @@ export default function PrismaClient({ project }: { project: Project }) {
         ta,
         taReasons,
         ft,
+        ftReasons,
+        aiInvolvement,
       ];
     });
     downloadFile(
@@ -1074,7 +1259,8 @@ export default function PrismaClient({ project }: { project: Project }) {
       buildCsv(
         [
           "title", "authors", "year", "venue", "doi", "url", "source",
-          "status", "ta_outcome", "ta_reasons", "ft_outcome",
+          "status", "ta_outcome", "ta_reasons", "ft_outcome", "ft_reasons",
+          "ai_involvement",
         ],
         rows
       ),
@@ -1085,7 +1271,6 @@ export default function PrismaClient({ project }: { project: Project }) {
   async function exportLogCsv() {
     if (!data) return;
     const reasonLabel = new Map(data.reasons.map((r) => [r.id, r.label]));
-    const recById = new Map(data.records.map((r) => [r.id, r]));
     // Inclusion code labels (empty before migration 0012).
     const supabase = createClient();
     const { data: codes } = await supabase
@@ -1095,82 +1280,30 @@ export default function PrismaClient({ project }: { project: Project }) {
     const codeLabel = new Map(
       ((codes ?? []) as { id: string; label: string }[]).map((c) => [c.id, c.label])
     );
-    // Deliberately streamlined: one row per screening event, second
-    // precision timestamps, display names over emails, one shared
-    // reason-or-code column, and titles capped at 100 characters (the
-    // DOI identifies the record unambiguously where one exists). A
-    // 200 record dual screened review stays well under 200 KB.
-    const nameOf = (uid: string) => {
+    // One row per event, oldest first: every opinion, change and
+    // removal of an opinion, conflict resolution, AI prescreen removal
+    // and human overrule, duplicate marking and record deletion, with
+    // who did it and whether an AI made the judgment. Built from the
+    // audit history (migration 0029); anything older comes from the
+    // current decisions. Titles are capped at 100 characters (the DOI
+    // identifies the record where one exists).
+    const nameOf = (uid: string | null | undefined) => {
+      if (!uid) return "";
       const p = data.profiles.get(uid);
-      return p?.display_name || p?.email || "member";
+      return p?.display_name || p?.email || "former member";
     };
-    const t = (iso: string) =>
-      iso.replace(/\.\d+/, "").replace(/\+00:00$/, "Z");
-    const cap = (s?: string | null) => {
-      const x = s ?? "";
-      return x.length > 100 ? x.slice(0, 97) + "..." : x;
-    };
-    const stageOf = (s: string) =>
-      s === "full_text" ? "full text" : "title/abstract";
-    const detailOf = (
-      decision: string,
-      reasonId: string | null,
-      codeId?: string | null
-    ) =>
-      decision === "exclude"
-        ? reasonId
-          ? (reasonLabel.get(reasonId) ?? "removed reason")
-          : ""
-        : codeId
-          ? (codeLabel.get(codeId) ?? "removed code")
-          : "";
-    type Row = [string, string, string, string, string, string, string, string];
-    // Opinions and conflict resolutions interleave chronologically, so
-    // the file reads as what happened, in order, including who settled
-    // each disagreement and how.
-    const events: Row[] = [
-      ...data.decisions.map((d): Row => {
-        const rec = recById.get(d.record_id);
-        return [
-          t(d.decided_at),
-          stageOf(d.stage),
-          "opinion",
-          d.decision,
-          detailOf(d.decision, d.reason_id, d.inclusion_code_id),
-          nameOf(d.decided_by),
-          rec?.doi ?? "",
-          cap(rec?.title),
-        ];
-      }),
-      ...[...data.resolutions.values()].map((r): Row => {
-        const rec = recById.get(r.record_id);
-        return [
-          t(r.resolved_at),
-          stageOf(r.stage),
-          "conflict resolution",
-          r.decision,
-          detailOf(r.decision, r.reason_id, r.inclusion_code_id),
-          nameOf(r.resolved_by),
-          rec?.doi ?? "",
-          cap(rec?.title),
-        ];
-      }),
-    ].sort((a, b) => a[0].localeCompare(b[0]));
+    const rows = buildScreeningLog({
+      decisions: data.decisions,
+      resolutions: [...data.resolutions.values()],
+      audit: data.audit ?? [],
+      records: data.records,
+      nameOf,
+      reasonLabel: (id) => (id ? (reasonLabel.get(id) ?? "removed reason") : ""),
+      codeLabel: (id) => (id ? (codeLabel.get(id) ?? "removed code") : ""),
+    });
     downloadFile(
       `${base}-screening-log.csv`,
-      buildCsv(
-        [
-          "time",
-          "stage",
-          "event",
-          "decision",
-          "reason_or_code",
-          "reviewer",
-          "doi",
-          "title",
-        ],
-        events
-      ),
+      buildCsv(LOG_HEADER, rows.map(logRowCells)),
       "text/csv"
     );
   }
@@ -1340,6 +1473,15 @@ export default function PrismaClient({ project }: { project: Project }) {
           reasonLabels: (data.reasons ?? []).map((r) => r.label),
           reliability: reliability ?? undefined,
           picot: project.picot ?? null,
+          researchObjective: project.research_objective,
+          researchQuestion: project.research_question,
+          registration: project.registration ?? null,
+          protocolUrl: project.protocol_url ?? null,
+          coding:
+            data.conceptsCount > 0 || data.excerptsCount > 0
+              ? { concepts: data.conceptsCount, excerpts: data.excerptsCount }
+              : null,
+          ai: data.ai,
           appraisal: appraisalRows
             ? {
                 instrument: project.appraisal_instrument ?? null,
@@ -1805,7 +1947,11 @@ export default function PrismaClient({ project }: { project: Project }) {
                   team outcome exists; reviewers cannot see one another&apos;s
                   decisions until then, and disagreements are resolved after
                   discussion, with the resolution logged. Every opinion and
-                  resolution is timestamped in the exportable screening log.
+                  resolution is timestamped in the exportable screening log,
+                  together with every later change or withdrawal of an
+                  opinion, each AI prescreen removal and each human
+                  overrule of one, recorded by database triggers that no
+                  user can edit.
                   {(reliability?.ta || reliability?.ft) && (
                     <>
                       {" "}
@@ -1847,7 +1993,7 @@ export default function PrismaClient({ project }: { project: Project }) {
                     validation mode replays the pipeline on human-screened
                     records to measure agreement before live use.
                   </p>
-                  <Sources projectId={project.id} ids={["khraisha2024"]} />
+                  <Sources projectId={project.id} ids={["khraisha2024", "holst2025", "flemyng2025"]} />
                   <PromptDisclosure
                     title="the exact prompts"
                     intro={`Prompt version ${PRESCREEN_PROMPT_VERSION}, temperature 0${
@@ -1890,7 +2036,14 @@ export default function PrismaClient({ project }: { project: Project }) {
                     {usedAiPass &&
                       " AI-suggested passages are quarantined until a researcher individually accepts or rejects each one, and suggested quotes are verified verbatim against the extracted text before they can appear."}
                   </p>
-                  <Sources projectId={project.id} ids={["websterwatson2002", "fain2025"]} />
+                  <Sources
+                    projectId={project.id}
+                    ids={[
+                      "websterwatson2002",
+                      "fain2025",
+                      ...(usedAiPass ? ["holst2025", "flemyng2025"] : []),
+                    ]}
+                  />
                   {usedAiPass && (
                     <PromptDisclosure
                       title="the exact concept pass prompt"

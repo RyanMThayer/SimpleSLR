@@ -18,6 +18,9 @@ export default function SettingsClient({
 }) {
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description ?? "");
+  // PRISMA 2020 item 24 (migration 0029).
+  const [registration, setRegistration] = useState(project.registration ?? "");
+  const [protocolUrl, setProtocolUrl] = useState(project.protocol_url ?? "");
   // AI on/off for the whole project (migration 0027).
   const [ai, setAi] = useState(aiEnabled(project));
   const [savingAi, setSavingAi] = useState(false);
@@ -153,19 +156,31 @@ export default function SettingsClient({
     setMessage(null);
     setError(null);
     const supabase = createClient();
+    const patch: Record<string, string | null> = {
+      name: name.trim() || project.name,
+      description: description.trim() || null,
+    };
+    // Only send the 0029 columns when something is entered, so saving
+    // the name keeps working on databases that predate the migration.
+    if (registration.trim() || project.registration) {
+      patch.registration = registration.trim() || null;
+    }
+    if (protocolUrl.trim() || project.protocol_url) {
+      patch.protocol_url = protocolUrl.trim() || null;
+    }
     const { error: upErr } = await supabase
       .from("projects")
-      .update({
-        name: name.trim() || project.name,
-        description: description.trim() || null,
-      })
+      .update(patch)
       .eq("id", project.id);
     setSaving(false);
     if (upErr) {
       setError(
         upErr.message.includes("description")
           ? "Run supabase/migrations/0027_project_setup.sql in the Supabase SQL Editor first, then save again."
-          : upErr.message
+          : upErr.message.includes("registration") ||
+              upErr.message.includes("protocol_url")
+            ? "Run supabase/migrations/0029_audit_trail.sql in the Supabase SQL Editor first, then save again."
+            : upErr.message
       );
       return;
     }
@@ -208,6 +223,26 @@ export default function SettingsClient({
             onChange={(e) => setDescription(e.target.value)}
             disabled={!isOwner}
             placeholder="What this review is for, e.g. the course, thesis chapter or paper it feeds."
+          />
+        </label>
+        <label className={labelCls}>
+          Registration (PRISMA item 24a)
+          <input
+            className={inputCls}
+            value={registration}
+            onChange={(e) => setRegistration(e.target.value)}
+            disabled={!isOwner}
+            placeholder="e.g. OSF Registries, 10.17605/OSF.IO/XXXXX, or: not registered"
+          />
+        </label>
+        <label className={labelCls}>
+          Protocol link (PRISMA item 24b)
+          <input
+            className={inputCls}
+            value={protocolUrl}
+            onChange={(e) => setProtocolUrl(e.target.value)}
+            disabled={!isOwner}
+            placeholder="https://... where the review protocol can be read, if it was published"
           />
         </label>
         <div className="flex items-center gap-3">
