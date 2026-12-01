@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { btnSecondarySm } from "@/lib/ui";
+import { btnSecondarySm, noAutofill } from "@/lib/ui";
 import {
   APPRAISAL_PRESETS,
   VERDICT_SCORE,
@@ -457,6 +457,7 @@ export default function AppraisalCard({
                 Instrument (shown on the Report)
                 <div className="flex gap-2">
                   <input
+                    {...noAutofill}
                     type="text"
                     value={instrument}
                     onChange={(e) => setInstrument(e.target.value)}
@@ -529,6 +530,7 @@ export default function AppraisalCard({
               </div>
               <div className="mt-3 flex gap-2">
                 <input
+                  {...noAutofill}
                   type="text"
                   value={newLabel}
                   onChange={(e) => setNewLabel(e.target.value)}

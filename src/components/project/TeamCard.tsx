@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { ProjectMember } from "@/lib/types";
+import { noAutofill } from "@/lib/ui";
 
 /**
  * Team management: the member list with roles, owner controls
@@ -217,7 +218,9 @@ export default function TeamCard({
       {myRole === "owner" && (
         <div className="flex gap-1.5">
           <input
+            {...noAutofill}
             type="email"
+            name="slr-invite-email"
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
             onKeyDown={(e) => {

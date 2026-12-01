@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { parseEmails } from "@/lib/projectSettings";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
+import { noAutofill } from "@/lib/ui";
 
 /**
  * Optional review modules shown on the setup screen. Each writes one
@@ -239,6 +240,8 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
           <label className={labelCls}>
             Name
             <input
+              {...noAutofill}
+              name="slr-project-name"
               className={inputCls}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -318,6 +321,8 @@ export default function NewProjectClient({ userEmail }: { userEmail?: string | n
             </span>
             <div className="flex gap-2">
               <input
+                {...noAutofill}
+                name="slr-invite-emails"
                 className={inputCls}
                 value={emailDraft}
                 onChange={(e) => setEmailDraft(e.target.value)}

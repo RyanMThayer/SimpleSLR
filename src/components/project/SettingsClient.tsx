@@ -9,6 +9,7 @@ import { aiEnabled } from "@/lib/projectSettings";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
 import OpenAccessCard from "@/components/project/OpenAccessCard";
 import OpenProjectCard from "@/components/project/OpenProjectCard";
+import { noAutofill } from "@/lib/ui";
 
 export default function SettingsClient({
   project,
@@ -214,11 +215,20 @@ export default function SettingsClient({
         )}
         <label className={labelCls}>
           Name
-          <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} disabled={!isOwner} />
+          <input
+            {...noAutofill}
+            name="slr-project-name"
+            className={inputCls}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={!isOwner}
+          />
         </label>
         <label className={labelCls}>
           Description
           <textarea
+            {...noAutofill}
+            name="slr-project-description"
             className={`${inputCls} min-h-16`}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -229,6 +239,8 @@ export default function SettingsClient({
         <label className={labelCls}>
           Registration (PRISMA item 24a)
           <input
+            {...noAutofill}
+            name="slr-registration"
             className={inputCls}
             value={registration}
             onChange={(e) => setRegistration(e.target.value)}
@@ -239,6 +251,9 @@ export default function SettingsClient({
         <label className={labelCls}>
           Protocol link (PRISMA item 24b)
           <input
+            {...noAutofill}
+            type="url"
+            name="slr-protocol-url"
             className={inputCls}
             value={protocolUrl}
             onChange={(e) => setProtocolUrl(e.target.value)}
