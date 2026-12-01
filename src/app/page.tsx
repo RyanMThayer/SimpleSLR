@@ -30,7 +30,7 @@ const FEATURES = [
   },
   {
     title: "Privacy and data handling",
-    body: "The site serves no ads and runs no analytics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, and review data exports as CSV at any time.",
+    body: "The site serves no ads and uses only cookieless, aggregate page view statistics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, and review data exports as CSV at any time.",
   },
 ];
 
