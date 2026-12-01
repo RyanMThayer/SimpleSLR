@@ -26,7 +26,7 @@ const FEATURES = [
   },
   {
     title: "Optional AI assistance",
-    body: "A prescreen and concept suggestions, run with your own API key under a prescribed methodology: unanimous multi pass removal rules, auditable votes, and disclosure text for the methods section.",
+    body: "Turn AI on or off when you set up a review. When it's on, AI prescreens titles and abstracts and suggests concepts with verified quotes, using your own API key. Your team makes every final decision. The audit log and report show which stages used AI, so you can also prove none did.",
   },
   {
     title: "Privacy and data handling",
