@@ -14,7 +14,8 @@ export default function LegalPage({
   back,
 }: {
   title: string;
-  updated: string;
+  /** Omit on pages that aren't legal notices (e.g. /feedback). */
+  updated?: string;
   children: ReactNode;
   /** Return to the previous page instead of the home page (help pages). */
   back?: { label: string; fallback: string };
@@ -34,9 +35,13 @@ export default function LegalPage({
         <h1 className="mt-5 font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           {title}
         </h1>
-        <p className="mt-1 mb-8 text-sm text-zinc-500 dark:text-zinc-400">
-          Last updated {updated}
-        </p>
+        {updated ? (
+          <p className="mt-1 mb-8 text-sm text-zinc-500 dark:text-zinc-400">
+            Last updated {updated}
+          </p>
+        ) : (
+          <div className="mb-6" />
+        )}
         <div className="flex flex-col gap-7">{children}</div>
       </main>
       <SiteFooter />

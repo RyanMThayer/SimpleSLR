@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import FeedbackLink from "@/components/FeedbackLink";
 
 type Theme = "system" | "light" | "dark";
 
@@ -22,7 +23,7 @@ function applyTheme(t: Theme) {
 /**
  * Profile dropdown in the header: theme choice (stored per device in
  * localStorage; the root layout's boot script applies it before first
- * paint) plus sign out.
+ * paint), a link to the feedback form, and sign out.
  */
 export default function ThemeMenu({ email }: { email?: string | null }) {
   const [open, setOpen] = useState(false);
@@ -196,6 +197,12 @@ export default function ThemeMenu({ email }: { email?: string | null }) {
               </button>
             ))}
             <div className="my-2 border-t border-zinc-100 dark:border-zinc-800" />
+            <FeedbackLink
+              onClick={() => setOpen(false)}
+              className="block w-full rounded-lg px-2 py-1.5 text-left text-sm text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Send feedback
+            </FeedbackLink>
             <form action="/auth/signout" method="post">
               <button
                 type="submit"
