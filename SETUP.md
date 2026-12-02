@@ -92,3 +92,10 @@ Lets a review import records from Zotero collections (and keep them in sync), co
 
 1. Run `supabase/migrations/0032_zotero.sql`, then `0033_zotero_sync.sql`, in the Supabase SQL Editor.
 2. `OPENPROJECT_SECRET_KEY` must be set in Vercel (see above). It also encrypts the saved Zotero keys, so no new variable is needed.
+
+### Feedback form (~3 minutes)
+
+The Feedback link in the footer and profile menu opens `/feedback`. Submissions are saved to the `feedback` table (screenshots to the private `feedback` bucket); read them in the Supabase dashboard.
+
+1. Run `supabase/migrations/0036_feedback.sql` in the Supabase SQL Editor.
+2. Optional, to also get each submission by email at support@simpleslr.de: create an API key in Resend (the same account that sends the sign-in emails, with simpleslr.de verified) and add it in Vercel as `RESEND_API_KEY`. Without it, feedback is only saved to Supabase.

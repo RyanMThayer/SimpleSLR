@@ -59,6 +59,15 @@ export default function PrivacyPage() {
           Art. 6(1)(f) GDPR.
         </p>
         <p>
+          Feedback: when you send the feedback form, we store your
+          message, the screenshot if you attach one, the page you were
+          on, and your browser type, together with your account (if you
+          are signed in) or the reply address you chose to give (if you
+          are not). A copy is emailed to our support address. We use it
+          only to fix problems, improve SimpleSLR, and reply to you.
+          Legal basis: legitimate interest, Art. 6(1)(f) GDPR.
+        </p>
+        <p>
           Technical logs: our hosting providers process IP addresses and
           request metadata for a short time to deliver the site and keep
           it secure. Legal basis: legitimate interest, Art. 6(1)(f)
@@ -164,7 +173,7 @@ export default function PrivacyPage() {
           cookieless usage statistics),
           Supabase (database, authentication, and file storage), Resend
           (transactional email such as confirmation and invitation
-          messages), and ImprovMX (forwarding of mail sent to our
+          messages, and forwarding feedback to our support address), and ImprovMX (forwarding of mail sent to our
           support address). If you choose to sign in with Google, Google
           processes that sign in under its own terms. If you run AI
           features, Anthropic or OpenAI receives the record text as
@@ -185,7 +194,8 @@ export default function PrivacyPage() {
           Your account data is kept until you delete your account.
           Review content is kept until the project is deleted by an
           owner, or until it is removed through account deletion as
-          described below. Provider logs are short lived and governed by
+          described below. Feedback is kept only as long as it is useful for improving the
+          service, and we delete it sooner on request. Provider logs are short lived and governed by
           the providers&apos; retention schedules.
         </p>
       </LegalSection>

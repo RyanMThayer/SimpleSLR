@@ -1,4 +1,5 @@
 import Link from "next/link";
+import FeedbackLink from "@/components/FeedbackLink";
 
 /**
  * The small legal footer: privacy policy, terms, imprint, and the
@@ -23,6 +24,7 @@ export default function SiteFooter() {
       <Link href="/imprint" className={link}>
         Imprint
       </Link>
+      <FeedbackLink className={link} />
       <a href="mailto:support@simpleslr.de" className={link}>
         support@simpleslr.de
       </a>
