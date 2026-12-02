@@ -951,7 +951,7 @@ export default function SnowballClient({
         until nothing new turns up.
       </p>
 
-      <SnowballMap project={project} />
+      <SnowballMap project={project} seeds={seeds ?? []} />
 
       {error && (
         <p className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
