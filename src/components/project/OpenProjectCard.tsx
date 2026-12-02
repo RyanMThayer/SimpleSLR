@@ -445,7 +445,7 @@ export default function OpenProjectCard({
               name="slr-openproject-token"
               value={token}
               onChange={(e) => setToken(e.target.value)}
-              placeholder={link ? "Leave empty to keep the saved token" : "From Account settings > Access tokens > API"}
+              placeholder={link ? "Leave empty to keep the saved token" : "From My account > Access tokens > + API token"}
             />
             <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
               Encrypted and kept on the server. Nobody, including owners, can read it back.

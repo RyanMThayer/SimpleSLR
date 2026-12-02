@@ -24,8 +24,8 @@ export default function OpenProjectHelpPage() {
             <code className={code}>.../work_packages/1234</code>.
           </li>
           <li>
-            <b>Create an API token.</b> In OpenProject, open <i>Account settings &gt; Access tokens</i>, click{" "}
-            <i>+ API token</i> under <i>API</i>, and copy the token.
+            <b>Create an API token.</b> In OpenProject, open <i>My account &gt; Access tokens</i>, click{" "}
+            <i>+ API token</i>, and copy the token.
           </li>
           <li>
             <b>Connect it in SimpleSLR.</b> Open <i>Project settings &gt; OpenProject</i> and paste three things:
