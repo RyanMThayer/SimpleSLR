@@ -18,10 +18,11 @@ export default function AiTermsNotice({ className = "" }: { className?: string }
           papers.
         </li>
         <li>
-          SimpleSLR checks each paper&apos;s open access status by DOI
-          (OpenAlex, which uses Unpaywall&apos;s data). Before the AI pass reads
-          a paper that is not openly licensed, you will see a warning and can
-          proceed or skip. Your choice is logged for the team.
+          SimpleSLR automatically checks each paper&apos;s open access status
+          by DOI (OpenAlex, which uses Unpaywall&apos;s data); this cannot be
+          turned off. Before the AI pass reads a paper that is not openly
+          licensed, you will see a warning and can proceed or skip. Your
+          choice is logged for the team.
         </li>
         <li>
           The AI prescreen sends only titles and abstracts, the same metadata

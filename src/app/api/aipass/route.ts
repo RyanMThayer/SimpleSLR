@@ -234,7 +234,7 @@ async function fulltextGate(
       const fresh = await cacheOpenAccess(supabase, [
         { id: rec.id, doi: rec.doi ?? null },
       ]);
-      fields = fresh.get(rec.id) ?? rec;
+      fields = fresh.written.get(rec.id) ?? rec;
     } catch {
       // OpenAlex unreachable: status stays unknown, which still asks.
     }
