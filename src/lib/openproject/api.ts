@@ -35,7 +35,7 @@ function friendly(status: number, err: HalError | null, path: string): string {
     err?._embedded?.errors?.map((e) => e.message).filter(Boolean).join(" ") ||
     err?.message ||
     "";
-  if (status === 401) return "OpenProject rejected the API token. Create a new one under Account settings > Access tokens > API and paste it again.";
+  if (status === 401) return "OpenProject rejected the API token. Create a new one under My account > Access tokens > + API token and paste it again.";
   if (status === 403) return `The OpenProject user behind the token is not allowed to do this (${path}). Check its role in the project.${msg ? ` ${msg}` : ""}`;
   if (status === 404) return `OpenProject could not find ${path}, or the token's user cannot see it.`;
   if (status === 409) return "Someone edited the work package at the same moment. Try again.";
