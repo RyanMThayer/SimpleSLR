@@ -35,6 +35,7 @@ type PushReply = {
   created?: number;
   updated?: number;
   notes?: number;
+  pdfs?: number;
   remaining?: number;
   warnings?: string[];
 };
@@ -179,12 +180,13 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
 
   async function push() {
     begin("push");
-    const sum = { created: 0, updated: 0, notes: 0 };
+    const sum = { created: 0, updated: 0, notes: 0, pdfs: 0 };
     const warn: string[] = [];
     const { error: e, last } = await rounds<PushReply>("push", "Sending", (r) => {
       sum.created += r.created ?? 0;
       sum.updated += r.updated ?? 0;
       sum.notes += r.notes ?? 0;
+      sum.pdfs += r.pdfs ?? 0;
       warn.push(...(r.warnings ?? []));
     });
     setBusy(null);
@@ -195,7 +197,8 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
         sum.created ? `${sum.created} new item${sum.created === 1 ? "" : "s"} created` : null,
         sum.updated ? `decision tags and collections updated on ${sum.updated} item${sum.updated === 1 ? "" : "s"}` : null,
         sum.notes ? `${sum.notes} note${sum.notes === 1 ? "" : "s"} with codes and excerpts written` : null,
-        !sum.created && !sum.updated && !sum.notes ? "Zotero was already up to date" : null,
+        sum.pdfs ? `${sum.pdfs} PDF${sum.pdfs === 1 ? "" : "s"} attached` : null,
+        !sum.created && !sum.updated && !sum.notes && !sum.pdfs ? "Zotero was already up to date" : null,
       ].filter(Boolean);
       setMessage(`${parts.join("; ")}.${last.done === false ? " Some items are still to go; click Send again." : ""}`);
       if (warn.length) setError(`Some items did not save: ${warn.slice(0, 3).join(" ")}`);
@@ -395,7 +398,7 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
               Fills the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; collection (Passed title and abstract, Included,
               Excluded at title and abstract, Excluded at full text), creates items for studies that passed title and
               abstract but are not in Zotero yet (for example from snowballing), tags each linked item with its decision, exclusion reason and concept codes
-              (tags starting &ldquo;SLR&rdquo;), and adds a note with your codes and excerpts. Your own tags and notes
+              (tags starting &ldquo;SLR&rdquo;), attaches the PDFs you found when Zotero has none, and adds a note with your codes and excerpts. Your own tags and notes
               are never changed.
             </p>
           </div>

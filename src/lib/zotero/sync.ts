@@ -420,6 +420,18 @@ async function ensureCollections(z: ZClient, link: ZoteroLinkRow): Promise<Colle
   return { parent, stage };
 }
 
+/** A readable, safe file name for a PDF sent to Zotero. */
+function pdfFilename(title: string): string {
+  const base = title
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 80)
+    .trim();
+  return `${base || "full-text"}.pdf`;
+}
+
 /** Which record speaks for an item linked to several (duplicates). */
 const PRIORITY: RecordState["outcome"][] = [
   "included",
@@ -438,6 +450,7 @@ export type PushResult = {
   created: number;
   updated: number;
   notes: number;
+  pdfs: number;
   remaining: number;
   collectionKey: string;
   warnings: string[];
@@ -621,19 +634,74 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
       }
     }
 
+    // ---- 3. PDFs found in SimpleSLR go to Zotero as attachments, for
+    // linked items that have none there yet (never a second copy).
+    let pdfsSent = 0;
+    let pdfQueue: { recordId: string; key: string; path: string; title: string }[] = [];
+    if (pending.length === 0 && timeLeft() > 12_000) {
+      const linked = await all<{ record_id: string; item_key: string; pdf_key: string | null }>((a, b) =>
+        supabase.from("zotero_items").select("record_id, item_key, pdf_key").eq("project_id", projectId).range(a, b)
+      );
+      const keyHasPdf = new Set(linked.filter((r) => r.pdf_key).map((r) => r.item_key));
+      const candidates = linked.filter((r) => !keyHasPdf.has(r.item_key));
+      const byRecord = new Map(candidates.map((r) => [r.record_id, r.item_key]));
+      const ids = [...byRecord.keys()];
+      const seen = new Set<string>();
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await supabase
+          .from("records")
+          .select("id, title, fulltext_path")
+          .in("id", ids.slice(i, i + 200))
+          .not("fulltext_path", "is", null);
+        for (const r of (data ?? []) as { id: string; title: string; fulltext_path: string }[]) {
+          const key = byRecord.get(r.id)!;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          pdfQueue.push({ recordId: r.id, key, path: r.fulltext_path, title: r.title });
+        }
+      }
+    }
+    while (pdfQueue.length > 0 && timeLeft() > 10_000) {
+      const job = pdfQueue.shift()!;
+      // Zotero may have gained a PDF since it was last read.
+      const kids = await childrenOf(z, job.key);
+      const existing = summarizeChildren(kids, null).pdfKey;
+      if (existing) {
+        await supabase.from("zotero_items").update({ pdf_key: existing }).eq("project_id", projectId).eq("item_key", job.key);
+        continue;
+      }
+      const { data: blob, error: dlErr } = await supabase.storage.from("fulltexts").download(job.path);
+      if (dlErr || !blob) continue;
+      const buf = await blob.arrayBuffer();
+      if (buf.byteLength > MAX_PDF_BYTES) continue;
+      try {
+        const attKey = await z.attachPdf(job.key, buf, pdfFilename(job.title));
+        await supabase.from("zotero_items").update({ pdf_key: attKey }).eq("project_id", projectId).eq("item_key", job.key);
+        pdfsSent++;
+      } catch (e) {
+        warnings.push(e instanceof Error ? e.message : String(e));
+        // Storage full or no write access: no point trying the rest now.
+        if (e instanceof ZoteroError && (e.status === 413 || e.status === 403)) {
+          pdfQueue = [];
+          break;
+        }
+      }
+    }
+
     await recordSync(supabase, projectId, {
       pushed: true,
       push_count: includedIds.length,
       push_error: warnings.length ? warnings.slice(0, 5).join(" ") : null,
     });
     return {
-      done: pending.length === 0 && attempted,
+      done: pending.length === 0 && attempted && pdfQueue.length === 0,
       included: includedIds.length,
       passedTa: [...states.values()].filter((s) => s.taIncluded).length,
       created,
       updated,
       notes,
-      remaining: pending.length + (toCreate.length - created),
+      pdfs: pdfsSent,
+      remaining: pending.length + (toCreate.length - created) + pdfQueue.length,
       collectionKey: cols.parent,
       warnings,
     };

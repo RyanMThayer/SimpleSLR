@@ -92,6 +92,10 @@ export default function ZoteroHelpPage() {
             <code className={code}>SLR concept: ...</code>), so you can filter by them in Zotero.
           </li>
           <li>
+            <b>PDFs.</b> Full texts you uploaded or found in SimpleSLR are attached to the matching Zotero item,
+            unless it already has a PDF there. They count toward your Zotero storage (300 MB free).
+          </li>
+          <li>
             <b>A note</b> on each coded study with its concept codes and the excerpts quoted in the reading room.
           </li>
           <li>
