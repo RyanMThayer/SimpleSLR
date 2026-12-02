@@ -81,3 +81,10 @@ Lets a review link to one work package in a team's OpenProject plan (dates and a
 2. In Vercel, add the environment variable `OPENPROJECT_SECRET_KEY` with a long random value (for example the output of `openssl rand -hex 32`). It encrypts the stored OpenProject tokens and derives the webhook secrets, so changing it later means every review has to reconnect.
 3. For instant updates through OpenProject webhooks, `SUPABASE_SERVICE_ROLE_KEY` must also be set (the same key the invite emails and account deletion use). Without it, schedules refresh whenever someone opens the review.
 4. Redeploy.
+
+### Zotero integration (~2 minutes)
+
+Lets a review import records from a Zotero collection and send its included studies to a "SimpleSLR – Included" collection in a personal or group library. The guide for users is in the app at `/help/zotero`.
+
+1. Run `supabase/migrations/0032_zotero.sql` in the Supabase SQL Editor.
+2. `OPENPROJECT_SECRET_KEY` must be set in Vercel (see above). It also encrypts the saved Zotero keys, so no new variable is needed.

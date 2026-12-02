@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="December 1, 2026">
+    <LegalPage title="Privacy policy" updated="December 2, 2026">
       <LegalSection heading="Who is responsible">
         <p>
           SimpleSLR (simpleslr.de) is operated by Ryan Thayer,
@@ -107,6 +107,22 @@ export default function PrivacyPage() {
           stored encrypted and is deleted when the owner disconnects.
           The legal basis is Art. 6(1)(f) GDPR (the team&apos;s interest
           in coordinating its own project plan).
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="Zotero integration">
+        <p>
+          A review owner can link a review to a Zotero library (their own
+          or a group). Only then does SimpleSLR&apos;s server read the
+          collections and references of that library when a member
+          imports from it, and write the bibliographic details (title,
+          authors, year, venue, abstract, DOI, URL) of the review&apos;s
+          included studies to a &ldquo;SimpleSLR – Included&rdquo;
+          collection when a member sends them. No screening decisions,
+          notes or full texts are sent. The API key is stored encrypted
+          and is deleted when the owner disconnects. The legal basis is
+          Art. 6(1)(f) GDPR (the team&apos;s interest in managing its own
+          references).
         </p>
       </LegalSection>
 
