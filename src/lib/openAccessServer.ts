@@ -11,21 +11,28 @@ import {
  * have not been checked (or all of them with refresh). Writes go
  * through the caller's Supabase client, so RLS limits them to the
  * member's own projects. Records without a usable DOI are marked
- * checked with status null, which reads as "unknown".
+ * checked with status null, which reads as "unknown". Records OpenAlex
+ * could not answer for (rate limit, outage) are left unchecked so a
+ * later run picks them up.
  *
- * Returns record id -> fresh fields for every record it wrote.
+ * Returns record id -> fresh fields for every record it wrote, and how
+ * many were left for later.
  */
 export async function cacheOpenAccess(
   supabase: SupabaseClient,
   recs: { id: string; doi: string | null }[]
-): Promise<Map<string, OaFields>> {
+): Promise<{ written: Map<string, OaFields>; deferred: number }> {
   const written = new Map<string, OaFields>();
-  if (recs.length === 0) return written;
-  const found = await lookupOpenAccess(
+  if (recs.length === 0) return { written, deferred: 0 };
+  const { found, failed } = await lookupOpenAccess(
     recs.map((r) => r.doi).filter((d): d is string => !!d)
   );
   const now = new Date();
-  const updates = recs.map((r) => {
+  const todo = recs.filter((r) => {
+    const d = bareDoi(r.doi);
+    return !(d && failed.has(d));
+  });
+  const updates = todo.map((r) => {
     const d = bareDoi(r.doi);
     const fields: OaFields = d
       ? found.get(d) ?? notFoundFields(now)
@@ -48,7 +55,7 @@ export async function cacheOpenAccess(
       );
     }
   }
-  return written;
+  return { written, deferred: recs.length - todo.length };
 }
 
 export const MIGRATION_0028_MESSAGE =

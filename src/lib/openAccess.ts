@@ -159,35 +159,77 @@ export function bareDoi(doi: string | null | undefined): string | null {
   return /^10\.\d{4,9}\/\S+$/.test(d) ? d : null;
 }
 
+/** What a lookup found, and the DOIs it could not check this time. */
+export type OaLookup = {
+  found: Map<string, OaFields>;
+  /** Not checked (rate limit or outage); leave them for a later run. */
+  failed: Set<string>;
+};
+
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+
 /**
- * Server side: look up open access status for DOIs, 50 per OpenAlex
- * request. Returns bare DOI -> fields. DOIs OpenAlex does not return
- * are left out; callers cache those with notFoundFields(). Throws only
- * when OpenAlex itself fails.
+ * Look up open access status for DOIs in OpenAlex, 50 per request.
+ * Rate limits (429) and server errors are retried with backoff,
+ * honouring Retry-After. If a request still fails, it and the rest are
+ * returned in failed instead of throwing, so the caller can leave those
+ * records unchecked and try again later without bothering anyone.
+ * DOIs OpenAlex does not return are left out of found; callers cache
+ * those with notFoundFields(). OPENALEX_MAILTO, when set, puts
+ * requests in OpenAlex's polite pool.
  */
 export async function lookupOpenAccess(
   dois: string[],
-  fetcher: typeof fetch = fetch
-): Promise<Map<string, OaFields>> {
-  const out = new Map<string, OaFields>();
+  fetcher: typeof fetch = fetch,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+): Promise<OaLookup> {
+  const found = new Map<string, OaFields>();
+  const failed = new Set<string>();
   // Commas and pipes would break the filter syntax; such DOIs exist
   // but are rare, and they simply stay unknown.
   const clean = [...new Set(dois.map(bareDoi).filter((d): d is string => !!d))].filter(
     (d) => !/[|,]/.test(d)
   );
+  const mailto =
+    typeof process !== "undefined" ? process.env.OPENALEX_MAILTO?.trim() : undefined;
   for (let i = 0; i < clean.length; i += 50) {
     const chunk = clean.slice(i, i + 50);
     const url =
-      "https://api.openalex.org/works?per-page=50&select=doi,open_access,best_oa_location,primary_location&filter=doi:" +
+      "https://api.openalex.org/works?per-page=50&select=doi,open_access,best_oa_location,primary_location" +
+      (mailto ? `&mailto=${encodeURIComponent(mailto)}` : "") +
+      "&filter=doi:" +
       chunk.map(encodeURIComponent).join("|");
-    const res = await fetcher(url, { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error(`OpenAlex responded ${res.status}`);
-    const body = (await res.json()) as { results?: OaWorkAccess[] };
+    let body = null as { results?: OaWorkAccess[] } | null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let res: Response | null = null;
+      try {
+        res = await fetcher(url, { headers: { Accept: "application/json" } });
+      } catch {
+        res = null;
+      }
+      if (res?.ok) {
+        body = (await res.json().catch(() => null)) as typeof body;
+        if (body) break;
+      } else if (res && !RETRYABLE.has(res.status)) {
+        break;
+      }
+      if (attempt < 3) {
+        const after = Number(res?.headers.get("retry-after"));
+        const wait =
+          Number.isFinite(after) && after > 0 ? Math.min(after, 10) * 1000 : 1000 * 2 ** attempt;
+        await sleep(wait);
+      }
+    }
+    if (!body) {
+      // Still failing: stop here rather than hammer the API.
+      for (const d of clean.slice(i)) failed.add(d);
+      break;
+    }
     const now = new Date();
     for (const w of body.results ?? []) {
       const d = bareDoi(w.doi);
-      if (d) out.set(d, oaFieldsFromWork(w, now));
+      if (d) found.set(d, oaFieldsFromWork(w, now));
     }
   }
-  return out;
+  return { found, failed };
 }

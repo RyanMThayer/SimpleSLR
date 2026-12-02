@@ -86,15 +86,46 @@ describe("lookupOpenAccess", () => {
       );
     }) as unknown as typeof fetch;
     const dois = Array.from({ length: 60 }, (_, i) => `10.1000/a${i}`);
-    const out = await lookupOpenAccess([...dois, "10.1000/A0", "junk"], fake);
+    const { found, failed } = await lookupOpenAccess([...dois, "10.1000/A0", "junk"], fake);
     expect(urls).toHaveLength(2);
     expect(urls[0]).toContain("filter=doi:10.1000%2Fa0|");
-    expect(out.get("10.1000/a0")?.oa_status).toBe("closed");
-    expect(out.size).toBe(1);
+    expect(found.get("10.1000/a0")?.oa_status).toBe("closed");
+    expect(found.size).toBe(1);
+    expect(failed.size).toBe(0);
   });
 
-  it("throws when OpenAlex fails", async () => {
-    const fake = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
-    await expect(lookupOpenAccess(["10.1000/x"], fake)).rejects.toThrow("503");
+  it("retries a rate limit, honouring Retry-After", async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const fake = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response("", { status: 429, headers: { "Retry-After": "2" } });
+      }
+      return new Response(
+        JSON.stringify({ results: [{ doi: "10.1000/x", open_access: { is_oa: true, oa_status: "gold" } }] }),
+        { status: 200 }
+      );
+    }) as unknown as typeof fetch;
+    const { found, failed } = await lookupOpenAccess(["10.1000/x"], fake, async (ms) => {
+      waits.push(ms);
+    });
+    expect(calls).toBe(2);
+    expect(waits).toEqual([2000]);
+    expect(found.get("10.1000/x")?.oa_status).toBe("gold");
+    expect(failed.size).toBe(0);
+  });
+
+  it("defers the rest instead of throwing when OpenAlex keeps failing", async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls += 1;
+      return new Response("", { status: 429 });
+    }) as unknown as typeof fetch;
+    const dois = Array.from({ length: 60 }, (_, i) => `10.1000/a${i}`);
+    const { found, failed } = await lookupOpenAccess(dois, fake, async () => {});
+    expect(calls).toBe(4);
+    expect(found.size).toBe(0);
+    expect(failed.size).toBe(60);
   });
 });

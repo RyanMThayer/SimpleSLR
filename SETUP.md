@@ -31,6 +31,8 @@ With confirmation off, creating an account signs you in immediately and Supabase
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = your publishable key
 4. Click **Deploy**. After a minute you get your URL, something like `https://simple-slr.vercel.app`. Note it down.
 
+Optional: set `OPENALEX_MAILTO` to a contact email so the background open access checks use OpenAlex's "polite pool", which is faster and less likely to be rate limited.
+
 Already deployed before setting the variables? Add them under the project's **Settings, then Environment Variables** (apply to all environments). Variables are baked in at build time, so trigger a new build afterward: either push any commit, or open the **Deployments** tab, click the three dot menu on the latest deployment, and choose **Redeploy**.
 
 ## 4. Tell Supabase about your URL (~2 minutes)

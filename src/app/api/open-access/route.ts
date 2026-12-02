@@ -6,10 +6,12 @@ import { cacheOpenAccess, MIGRATION_0028_MESSAGE } from "@/lib/openAccessServer"
  * Look up and cache open access status (OpenAlex, by DOI) for a
  * project's records. Body: { projectId, refresh?: boolean }.
  * Checks at most BATCH records per call and reports how many are left,
- * so the client loops without hitting the function time limit.
+ * so the client loops without hitting the function time limit. When
+ * OpenAlex still rate limits after retries, the rest stay unchecked and
+ * the response reports them as deferred, so the client stops for now.
  */
 export const maxDuration = 60;
-const BATCH = 400;
+const BATCH = 200;
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -60,8 +62,9 @@ export async function POST(request: Request) {
     );
   }
   const recs = (data ?? []) as { id: string; doi: string | null }[];
+  let deferred = 0;
   try {
-    await cacheOpenAccess(supabase, recs);
+    ({ deferred } = await cacheOpenAccess(supabase, recs));
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Open access lookup failed." },
@@ -69,7 +72,8 @@ export async function POST(request: Request) {
     );
   }
   return NextResponse.json({
-    checked: recs.length,
-    remaining: Math.max(0, (count ?? recs.length) - recs.length),
+    checked: recs.length - deferred,
+    deferred,
+    remaining: Math.max(0, (count ?? recs.length) - recs.length + deferred),
   });
 }

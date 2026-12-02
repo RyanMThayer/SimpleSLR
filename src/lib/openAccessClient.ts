@@ -2,7 +2,8 @@
  * Browser side: look up open access status (OpenAlex, by DOI) for every
  * record in a project that has not been checked yet, or re-check all of
  * them with refresh. Loops over /api/open-access, which checks a batch
- * per call, and returns how many records were checked.
+ * per call, and returns how many records were checked. Stops early
+ * when OpenAlex is rate limiting; the rest are checked on a later run.
  */
 export async function checkOpenAccess(
   projectId: string,
@@ -25,7 +26,7 @@ export async function checkOpenAccess(
     }
     total += data.checked;
     onProgress?.(total, data.remaining ?? 0);
-    if (!data.remaining || data.checked === 0) break;
+    if (!data.remaining || data.checked === 0 || data.deferred) break;
   }
   return total;
 }
