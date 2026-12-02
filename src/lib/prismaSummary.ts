@@ -2,6 +2,7 @@ import type { ProjectDatabase, SearchConfig } from "./types";
 import { generateQuery, hydrateConfig } from "./searchQuery";
 import { modelLabel } from "./aiModels";
 import { kappaPhrase, type KappaResult } from "./kappa";
+import { ruleLabel, ruleMethodsText, type SnowballRule } from "./snowballRule";
 
 /**
  * The PRISMA reporting fact sheet: the verified numbers, dates,
@@ -75,6 +76,8 @@ export type FactSheetInput = {
   /** Registration and protocol (Item 24, migration 0029). */
   registration?: string | null;
   protocolUrl?: string | null;
+  /** Snowballing stopping rule and how far the team got under it. */
+  snowball?: { rule: SnowballRule; roundsRun: number; complete: boolean } | null;
   /** Synthesis coding usage (Item 9): concepts and excerpts recorded. */
   coding?: { concepts: number; excerpts: number } | null;
   /** Every AI step this review used, for disclosure. */
@@ -306,6 +309,16 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
         c.other.identified,
         "record"
       )} (${c.other.backward} from reference lists, ${c.other.forward} from citing works)`,
+    });
+  }
+  if (input.snowball && (c.other.identified > 0 || input.snowball.roundsRun > 0)) {
+    const s = input.snowball;
+    const ran = `${s.roundsRun} ${s.roundsRun === 1 ? "round" : "rounds"} run`;
+    srcRows.push({
+      label: "Snowballing stopping rule",
+      value: `${ruleLabel(s.rule)}: ${ruleMethodsText(s.rule)} · ${ran}${
+        s.complete ? "" : ` · [snowballing not finished under this rule as of ${input.asOf}]`
+      }`,
     });
   }
   if (srcRows.length === 0) {

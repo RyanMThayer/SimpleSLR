@@ -208,7 +208,8 @@ export async function syncProject(
   // ---- Push: progress from the review's own counts.
   const { data: project } = await supabase
     .from("projects")
-    .select("id, required_opinions_ta, required_opinions_ft")
+    // "*" so the snowballing rule columns (0035) are optional.
+    .select("*")
     .eq("id", projectId)
     .maybeSingle();
   const counts = await gatherCounts(supabase, project ?? { id: projectId });

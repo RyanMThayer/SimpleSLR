@@ -79,6 +79,8 @@ import {
   verdictGlyph,
 } from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
+import { snowballStatus } from "@/lib/openproject/progress";
+import { ruleMethodsText, snowballProgress, snowballRuleOf, type SnowballCounts } from "@/lib/snowballRule";
 
 type Data = {
   records: RecordRow[];
@@ -105,6 +107,8 @@ type Data = {
   /** What the AI features did, from their ledgers. */
   ai: AiUsage;
   excerptsCount: number;
+  /** Snowballing measured against the stopping rule; null if unavailable. */
+  snowball: SnowballCounts | null;
 };
 
 type ExtractionRow = {
@@ -982,7 +986,15 @@ export default function PrismaClient({ project }: { project: Project }) {
           .select("id", { count: "exact", head: true })
           .eq("project_id", project.id),
       ]);
+      // Snowballing rounds under the stopping rule (best effort).
+      let snowball: SnowballCounts | null = null;
+      try {
+        snowball = (await snowballStatus(supabase, project)).counts;
+      } catch {
+        snowball = null;
+      }
       const d: Data = {
+        snowball,
         audit,
         ai: buildAiUsage(
           extractions ?? [],
@@ -1476,6 +1488,13 @@ export default function PrismaClient({ project }: { project: Project }) {
           researchQuestion: project.research_question,
           registration: project.registration ?? null,
           protocolUrl: project.protocol_url ?? null,
+          snowball: data.snowball
+            ? {
+                rule: snowballRuleOf(project),
+                roundsRun: data.snowball.roundsRun ?? 0,
+                complete: snowballProgress(data.snowball).pct >= 100,
+              }
+            : null,
           coding:
             data.conceptsCount > 0 || data.excerptsCount > 0
               ? { concepts: data.conceptsCount, excerpts: data.excerptsCount }
@@ -2015,10 +2034,9 @@ export default function PrismaClient({ project }: { project: Project }) {
                     with per-seed provenance recorded. Papers already in the
                     corpus are consolidated onto their existing record rather
                     than duplicated, and identification counts follow the
-                    PRISMA 2020 two-arm layout. Each snowballing round is
-                    recorded; the tool does not enforce Wohlin&apos;s
-                    stopping rule (iterate until no new papers), so state
-                    the stopping decision in the manuscript.
+                    PRISMA 2020 two-arm layout. Each paper&apos;s snowballing
+                    round is tracked, and progress is measured against the
+                    project&apos;s stopping rule: {ruleMethodsText(snowballRuleOf(project))}.
                   </p>
                   <Sources projectId={project.id} ids={["wohlin2014", "websterwatson2002"]} />
                 </div>

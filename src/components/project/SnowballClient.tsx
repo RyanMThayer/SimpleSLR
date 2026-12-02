@@ -8,6 +8,9 @@ import { awaitingTeammates, requiredFor, settledOutcome } from "@/lib/outcomes";
 import AwaitingNote from "@/components/project/AwaitingNote";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
 import SnowballMap from "@/components/project/SnowballMap";
+import SnowballRuleBar from "@/components/project/SnowballRuleBar";
+import { snowballStatus } from "@/lib/openproject/progress";
+import { snowballProgress, snowballRuleOf, type SnowballRule } from "@/lib/snowballRule";
 import { authorTokens, normalizeDoi, normalizeTitle, sharesAuthor } from "@/lib/normalize";
 import { parseRis } from "@/lib/ris";
 import { parseBibtex } from "@/lib/bibtex";
@@ -108,6 +111,11 @@ export default function SnowballClient({
   // for the snowballing progress figure.
   const [searchedSeeds, setSearchedSeeds] = useState<Set<string>>(new Set());
   const [selectedSeeds, setSelectedSeeds] = useState<Set<string>>(new Set());
+  // Stopping rule and the progress measured against it.
+  const [rule, setRule] = useState<SnowballRule>(() => snowballRuleOf(project));
+  const [ruleProgress, setRuleProgress] = useState<{ pct: number; summary: string } | null>(null);
+  const [seedRounds, setSeedRounds] = useState<Map<string, number>>(new Map());
+  const scopedOnce = useRef(false);
   const [dirBack, setDirBack] = useState(true);
   const [dirFwd, setDirFwd] = useState(true);
   const [fwdNewest, setFwdNewest] = useState(true);
@@ -283,6 +291,34 @@ export default function SnowballClient({
     load();
   }, [load]);
 
+  /** Progress against the stopping rule; best effort and silent. */
+  const refreshStatus = useCallback(async () => {
+    const r = rule;
+    try {
+      const { counts, rounds } = await snowballStatus(createClient(), {
+        ...project,
+        snowball_rule: r.kind,
+        snowball_rounds: r.rounds,
+        snowball_done_at: r.doneAt,
+      });
+      setRuleProgress(snowballProgress(counts));
+      setSeedRounds(rounds);
+      // Fixed rounds: start with only the seeds the rule covers ticked.
+      if (!scopedOnce.current && r.kind === "fixed") {
+        scopedOnce.current = true;
+        setSelectedSeeds((prev) => new Set([...prev].filter((id) => (rounds.get(id) ?? 0) < r.rounds)));
+      }
+    } catch {
+      setRuleProgress(null);
+    }
+  }, [project, rule]);
+
+  useEffect(() => {
+    // Fetch-on-change: state updates happen after awaits.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (seeds !== null) void refreshStatus();
+  }, [seeds, refreshStatus]);
+
   /**
    * Remember that seeds were searched, for the snowballing progress
    * figure. Silent and best effort: before migration 0034 the table is
@@ -302,6 +338,7 @@ export default function SnowballClient({
         })),
         { onConflict: "seed_record_id,direction", ignoreDuplicates: true }
       );
+    void refreshStatus();
   }
 
   async function run(retrySeeds?: RecordRow[]) {
@@ -1001,9 +1038,18 @@ export default function SnowballClient({
         and go forward (papers citing it), via OpenAlex. Pick seeds, fetch,
         tick the relevant candidates; imports enter the normal screening
         pipeline and count as &quot;identified via other methods&quot; in
-        PRISMA. Repeat rounds as newly included papers join the seed pool,
-        until nothing new turns up.
+        PRISMA. Newly included papers join the seed pool for the next round;
+        the stopping rule below decides when snowballing is finished.
       </p>
+
+      <section className={`${card} mb-6`}>
+        <SnowballRuleBar
+          project={project}
+          userId={userId}
+          progress={ruleProgress}
+          onChange={setRule}
+        />
+      </section>
 
       <SnowballMap project={project} seeds={seeds ?? []} />
 
@@ -1066,6 +1112,23 @@ export default function SnowballClient({
                   }}
                 />
                 <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                {(seedRounds.get(s.id) ?? 0) > 0 && (
+                  <span
+                    className={`shrink-0 text-xs ${
+                      rule.kind === "fixed" && (seedRounds.get(s.id) ?? 0) >= rule.rounds
+                        ? "text-zinc-400 dark:text-zinc-500"
+                        : "text-zinc-500 dark:text-zinc-400"
+                    }`}
+                    title={
+                      rule.kind === "fixed" && (seedRounds.get(s.id) ?? 0) >= rule.rounds
+                        ? "Found by snowballing in the last round your stopping rule covers, so it does not need its own search"
+                        : "Found by snowballing in this round"
+                    }
+                  >
+                    round {seedRounds.get(s.id)}
+                    {rule.kind === "fixed" && (seedRounds.get(s.id) ?? 0) >= rule.rounds ? " · beyond rule" : ""}
+                  </span>
+                )}
                 {searchedSeeds.has(s.id) && (
                   <span
                     className="shrink-0 text-xs text-teal-700 dark:text-teal-400"

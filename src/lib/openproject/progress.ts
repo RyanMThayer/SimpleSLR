@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requiredFor, settledOutcome } from "@/lib/outcomes";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
 import type { ReviewCounts } from "./stages";
+import { recordRounds, scopeSnowball, snowballRuleOf, type SnowballCounts } from "@/lib/snowballRule";
 
 /** Every row of a query, 1000 at a time (PostgREST's page size). */
 async function all<T>(
@@ -21,6 +22,10 @@ type ScreeningProject = {
   id: string;
   required_opinions_ta?: number | null;
   required_opinions_ft?: number | null;
+  /** Snowballing stopping rule (migration 0035). */
+  snowball_rule?: string | null;
+  snowball_rounds?: number | null;
+  snowball_done_at?: string | null;
 };
 
 /**
@@ -153,7 +158,7 @@ export async function gatherCounts(
     s.add(j.question_id);
     answered.set(j.record_id, s);
   }
-  const snowball = await snowballCounts(supabase, pid, includedIds, tally.records, tally.states);
+  const snowball = (await snowballCounts(supabase, project, includedIds, tally.records, tally.states)).counts;
   const appraised = qCount === 0 ? 0 : [...answered.values()].filter((s) => s.size >= qCount).length;
   const synthesized = new Set(tags.map((t) => t.record_id).filter((id) => included.has(id))).size;
 
@@ -177,7 +182,8 @@ export async function gatherCounts(
 const SCREENED = new Set<RecordScreening["outcome"]>(["included", "excluded_ta", "excluded_ft", "not_retrieved"]);
 
 /**
- * Snowballing progress: seeds (the included studies) whose backward or
+ * Snowballing progress under the project's stopping rule: seeds (the
+ * included studies, within the rule's rounds) whose backward or
  * forward search is done, and records snowballing brought in that have
  * a final screening outcome. A seed counts as searched once a search
  * was recorded for it (migration 0034), or, for older data, once a
@@ -185,17 +191,18 @@ const SCREENED = new Set<RecordScreening["outcome"]>(["included", "excluded_ta",
  */
 async function snowballCounts(
   supabase: SupabaseClient,
-  pid: string,
+  project: ScreeningProject,
   seedIds: string[],
   records: { id: string; batch_id: string | null }[],
   states: Map<string, RecordScreening>
-): Promise<Pick<ReviewCounts, "seeds" | "seedsSearched" | "snowballFound" | "snowballScreened">> {
+): Promise<{ counts: SnowballCounts; rounds: Map<string, number>; searched: Set<string> }> {
+  const pid = project.id;
   const [searches, links, batches] = await Promise.all([
     all<{ seed_record_id: string }>((a, b) =>
       supabase.from("snowball_seed_searches").select("seed_record_id").eq("project_id", pid).range(a, b)
     ),
-    all<{ seed_record_id: string }>((a, b) =>
-      supabase.from("snowball_links").select("seed_record_id").eq("project_id", pid).range(a, b)
+    all<{ record_id: string; seed_record_id: string }>((a, b) =>
+      supabase.from("snowball_links").select("record_id, seed_record_id").eq("project_id", pid).range(a, b)
     ),
     all<{ id: string; origin: string | null; seed_record_id: string | null }>((a, b) =>
       supabase.from("import_batches").select("id, origin, seed_record_id").eq("project_id", pid).range(a, b)
@@ -208,15 +215,20 @@ async function snowballCounts(
     ...snowBatches.map((b) => b.seed_record_id).filter((id): id is string => id !== null),
   ]);
   const snowBatchIds = new Set(snowBatches.map((b) => b.id));
-  const found = records.filter((r) => r.batch_id !== null && snowBatchIds.has(r.batch_id));
-  const screened = found.filter((r) => {
-    const o = states.get(r.id)?.outcome;
+  const found = records.filter((r) => r.batch_id !== null && snowBatchIds.has(r.batch_id)).map((r) => r.id);
+  const rounds = recordRounds(records, snowBatches, links);
+  const counts = scopeSnowball(snowballRuleOf(project), seedIds, rounds, searched, found, (id) => {
+    const o = states.get(id)?.outcome;
     return o !== undefined && SCREENED.has(o);
   });
-  return {
-    seeds: seedIds.length,
-    seedsSearched: seedIds.filter((id) => searched.has(id)).length,
-    snowballFound: found.length,
-    snowballScreened: screened.length,
-  };
+  return { counts, rounds, searched };
+}
+
+/**
+ * Snowballing status for the Snowballing page: the rule-scoped counts,
+ * each record's round, and the seeds already searched.
+ */
+export async function snowballStatus(supabase: SupabaseClient, project: ScreeningProject) {
+  const tally = await screeningTally(supabase, project);
+  return snowballCounts(supabase, project, tally.includedIds, tally.records, tally.states);
 }
