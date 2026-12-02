@@ -31,6 +31,7 @@ type Watch = {
 type PushReply = {
   done?: boolean;
   included?: number;
+  passedTa?: number;
   created?: number;
   updated?: number;
   notes?: number;
@@ -190,7 +191,7 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
     if (e) setError(e);
     if (last) {
       const parts = [
-        `${last.included ?? 0} included ${last.included === 1 ? "study" : "studies"} in "${PARENT_COLLECTION_NAME} / ${STAGE_COLLECTIONS.included}"`,
+        `${last.passedTa ?? 0} in "${PARENT_COLLECTION_NAME} / ${STAGE_COLLECTIONS.passed_ta}" and ${last.included ?? 0} in "${STAGE_COLLECTIONS.included}"`,
         sum.created ? `${sum.created} new item${sum.created === 1 ? "" : "s"} created` : null,
         sum.updated ? `decision tags and collections updated on ${sum.updated} item${sum.updated === 1 ? "" : "s"}` : null,
         sum.notes ? `${sum.notes} note${sum.notes === 1 ? "" : "s"} with codes and excerpts written` : null,
@@ -391,8 +392,9 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
               To Zotero (when you click Send)
             </p>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Fills the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; collection (Included, Excluded at title and abstract,
-              Excluded at full text), tags each linked item with its decision, exclusion reason and concept codes
+              Fills the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; collection (Passed title and abstract, Included,
+              Excluded at title and abstract, Excluded at full text), creates items for studies that passed title and
+              abstract but are not in Zotero yet (for example from snowballing), tags each linked item with its decision, exclusion reason and concept codes
               (tags starting &ldquo;SLR&rdquo;), and adds a note with your codes and excerpts. Your own tags and notes
               are never changed.
             </p>

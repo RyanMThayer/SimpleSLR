@@ -10,6 +10,7 @@ export const INCLUDED_COLLECTION_NAME = "SimpleSLR – Included";
 /** Parent collection holding one subcollection per screening outcome. */
 export const PARENT_COLLECTION_NAME = "SimpleSLR";
 export const STAGE_COLLECTIONS = {
+  passed_ta: "Passed title and abstract",
   included: "Included",
   excluded_ta: "Excluded at title and abstract",
   excluded_ft: "Excluded at full text",
@@ -180,6 +181,8 @@ export type RecordState = {
     | "undecided";
   reason: string | null;
   concepts: string[];
+  /** Passed title and abstract screening (whatever happened after). */
+  passedTa?: boolean;
 };
 
 const OUTCOME_TAGS: Record<RecordState["outcome"], string | null> = {
@@ -196,6 +199,7 @@ export function managedTags(s: RecordState): string[] {
   const out: string[] = [];
   const o = OUTCOME_TAGS[s.outcome];
   if (o) out.push(o);
+  if (s.passedTa) out.push("SLR: passed title and abstract");
   if (s.reason && (s.outcome === "excluded_ta" || s.outcome === "excluded_ft")) {
     out.push(`SLR reason: ${s.reason}`);
   }
@@ -203,9 +207,16 @@ export function managedTags(s: RecordState): string[] {
   return [...new Set(out)].sort();
 }
 
-export function stageCollectionOf(s: RecordState): StageCollection | null {
-  if (s.outcome === "included" || s.outcome === "excluded_ta" || s.outcome === "excluded_ft") return s.outcome;
-  return null;
+/**
+ * The SimpleSLR subcollections an item belongs in. "Passed title and
+ * abstract" keeps every study that got through that stage, so it stays
+ * the full-text reading list; the outcome collections hold one each.
+ */
+export function stageCollectionsOf(s: RecordState): StageCollection[] {
+  const out: StageCollection[] = [];
+  if (s.passedTa) out.push("passed_ta");
+  if (s.outcome === "included" || s.outcome === "excluded_ta" || s.outcome === "excluded_ft") out.push(s.outcome);
+  return out;
 }
 
 /** An item's new tag list: its own tags kept, SimpleSLR's replaced. */
@@ -214,10 +225,10 @@ export function mergeTags(existing: string[], managed: string[]): { tag: string 
   return [...new Set([...own, ...managed])].map((tag) => ({ tag }));
 }
 
-/** An item's new collection list: one stage collection at most. */
-export function mergeCollections(existing: string[], stageKeys: string[], target: string | null): string[] {
+/** An item's new collection list: its own kept, SimpleSLR's replaced. */
+export function mergeCollections(existing: string[], stageKeys: string[], targets: string[]): string[] {
   const own = existing.filter((c) => !stageKeys.includes(c));
-  return target ? [...new Set([...own, target])] : own;
+  return [...new Set([...own, ...targets])];
 }
 
 export type NoteContent = {
@@ -249,8 +260,8 @@ export function noteHtml(c: NoteContent): string | null {
 }
 
 /** Short, stable fingerprint of what SimpleSLR wants on an item. */
-export function stateHash(tags: string[], collection: string | null, note: string | null): string {
-  const s = JSON.stringify([tags, collection, note]);
+export function stateHash(tags: string[], collections: string[], note: string | null): string {
+  const s = JSON.stringify([tags, collections, note]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -342,12 +353,12 @@ export type RecordForZotero = {
  * it has every field SimpleSLR keeps (title, authors, venue, date,
  * abstract, DOI, URL); users can change the type in Zotero.
  */
-export function recordToItem(r: RecordForZotero, collectionKey: string): ZoteroItemData {
+export function recordToItem(r: RecordForZotero, collectionKeys: string | string[]): ZoteroItemData {
   const item: ZoteroItemData = {
     itemType: "journalArticle",
     title: r.title,
     creators: authorsToCreators(r.authors),
-    collections: [collectionKey],
+    collections: Array.isArray(collectionKeys) ? collectionKeys : [collectionKeys],
     tags: [{ tag: ZOTERO_TAG }],
   };
   if (r.venue) item.publicationTitle = r.venue;

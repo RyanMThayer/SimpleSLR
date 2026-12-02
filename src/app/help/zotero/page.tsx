@@ -79,10 +79,11 @@ export default function ZoteroHelpPage() {
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection with three subcollections:{" "}
-            <i>Included</i>, <i>Excluded at title and abstract</i> and <i>Excluded at full text</i>. Each linked
-            item sits in the one that matches the team&apos;s settled decision, ready to cite from Word or
-            LibreOffice.
+            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection with four subcollections.{" "}
+            <i>Passed title and abstract</i> holds every study that got through title and abstract screening, your
+            full-text reading list, and keeps it after the full-text decision. <i>Included</i>,{" "}
+            <i>Excluded at title and abstract</i> and <i>Excluded at full text</i> each hold the studies with that
+            settled decision, ready to cite from Word or LibreOffice.
           </li>
           <li>
             <b>Tags.</b> Decisions (<code className={code}>SLR: included</code>,{" "}
@@ -94,7 +95,8 @@ export default function ZoteroHelpPage() {
             <b>A note</b> on each coded study with its concept codes and the excerpts quoted in the reading room.
           </li>
           <li>
-            Included studies that are not in Zotero yet are created there, tagged{" "}
+            Studies that passed title and abstract screening but are not in Zotero yet, such as papers found by
+            snowballing, are created there, tagged{" "}
             <code className={code}>SimpleSLR</code>. Studies imported from Zotero are reused, never copied.
           </li>
           <li>

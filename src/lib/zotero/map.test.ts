@@ -11,7 +11,7 @@ import {
   mergeCollections,
   mergeTags,
   noteHtml,
-  stageCollectionOf,
+  stageCollectionsOf,
   stateHash,
   summarizeChildren,
   recordToItem,
@@ -140,9 +140,17 @@ describe("decision tags and collections", () => {
       "SLR reason: Not eGovernment",
       "SLR: excluded at full text",
     ]);
-    expect(stageCollectionOf(st)).toBe("excluded_ft");
+    expect(stageCollectionsOf(st)).toEqual(["excluded_ft"]);
     expect(managedTags({ outcome: "undecided", reason: null, concepts: [] })).toEqual([]);
-    expect(stageCollectionOf({ outcome: "conflict", reason: null, concepts: [] })).toBeNull();
+    expect(stageCollectionsOf({ outcome: "conflict", reason: null, concepts: [] })).toEqual([]);
+  });
+
+  it("keeps everything that passed title and abstract in its own collection", () => {
+    const waiting = { outcome: "awaiting_ft" as const, reason: null, concepts: [], passedTa: true };
+    expect(stageCollectionsOf(waiting)).toEqual(["passed_ta"]);
+    expect(managedTags(waiting)).toEqual(["SLR: awaiting full text", "SLR: passed title and abstract"]);
+    expect(stageCollectionsOf({ ...waiting, outcome: "included" })).toEqual(["passed_ta", "included"]);
+    expect(stageCollectionsOf({ ...waiting, outcome: "excluded_ft" })).toEqual(["passed_ta", "excluded_ft"]);
   });
 
   it("only ever replaces SimpleSLR's own tags", () => {
@@ -158,8 +166,8 @@ describe("decision tags and collections", () => {
   });
 
   it("moves an item between stage collections and keeps the others", () => {
-    expect(mergeCollections(["MINE", "INC"], ["INC", "EXTA", "EXFT"], "EXFT")).toEqual(["MINE", "EXFT"]);
-    expect(mergeCollections(["MINE", "INC"], ["INC", "EXTA", "EXFT"], null)).toEqual(["MINE"]);
+    expect(mergeCollections(["MINE", "INC"], ["INC", "EXTA", "EXFT"], ["EXFT"])).toEqual(["MINE", "EXFT"]);
+    expect(mergeCollections(["MINE", "INC"], ["INC", "EXTA", "EXFT"], [])).toEqual(["MINE"]);
   });
 
   it("writes an escaped note and fingerprints the state", () => {
@@ -171,8 +179,8 @@ describe("decision tags and collections", () => {
     expect(html).toContain("&lt;b&gt;key&lt;/b&gt;");
     expect(html).toContain("Trust &amp; use (p. 4)");
     expect(noteHtml({ codes: [], excerpts: [] })).toBeNull();
-    expect(stateHash(["a"], "C", null)).toBe(stateHash(["a"], "C", null));
-    expect(stateHash(["a"], "C", null)).not.toBe(stateHash(["a"], "D", null));
+    expect(stateHash(["a"], ["C"], null)).toBe(stateHash(["a"], ["C"], null));
+    expect(stateHash(["a"], ["C"], null)).not.toBe(stateHash(["a"], ["D"], null));
   });
 });
 
