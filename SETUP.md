@@ -31,7 +31,7 @@ With confirmation off, creating an account signs you in immediately and Supabase
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = your publishable key
 4. Click **Deploy**. After a minute you get your URL, something like `https://simple-slr.vercel.app`. Note it down.
 
-Optional: set `OPENALEX_MAILTO` to a contact email so every OpenAlex request (snowballing, abstract lookup, open access checks) uses OpenAlex's "polite pool", which is faster and less likely to be rate limited. If you have an OpenAlex API key, set `OPENALEX_API_KEY` as well.
+Recommended: set `OPENALEX_API_KEY` to a free OpenAlex API key (sign up at openalex.org, then copy it from openalex.org/settings/api-key). Since 2026 OpenAlex no longer has an email-based "polite pool", and calls without a key get a very small daily allowance shared by everyone on the same server addresses, so snowballing and abstract lookup quickly hit "Rate limit exceeded" without one. `OPENALEX_MAILTO` is still passed along but no longer raises the limit.
 
 Already deployed before setting the variables? Add them under the project's **Settings, then Environment Variables** (apply to all environments). Variables are baked in at build time, so trigger a new build afterward: either push any commit, or open the **Deployments** tab, click the three dot menu on the latest deployment, and choose **Redeploy**.
 

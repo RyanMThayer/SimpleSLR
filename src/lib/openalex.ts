@@ -52,9 +52,22 @@ export function workKind(w: OaWork): string | null {
  * caller should leave it for a later try rather than report a failure.
  */
 export class OpenAlexBusyError extends Error {
-  constructor() {
-    super("OpenAlex is busy right now. Try again in a minute.");
+  /** When OpenAlex will answer again, if known (daily limit). */
+  until: Date | null;
+  /** The free daily allowance is used up (resets at midnight UTC). */
+  daily: boolean;
+  /** The site already sends an OpenAlex API key. */
+  keyed: boolean;
+  constructor(opts: { until?: Date | null; daily?: boolean; keyed?: boolean } = {}) {
+    super(
+      opts.daily
+        ? "OpenAlex's daily allowance for this site is used up."
+        : "OpenAlex is busy right now. Try again in a minute."
+    );
     this.name = "OpenAlexBusyError";
+    this.until = opts.until ?? null;
+    this.daily = opts.daily ?? false;
+    this.keyed = opts.keyed ?? false;
   }
 }
 
@@ -65,7 +78,17 @@ export function isOpenAlexBusy(e: unknown): e is OpenAlexBusyError {
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 /** Minimum gap between request starts, well under OpenAlex's 10 per second. */
 const MIN_GAP_MS = 150;
+/** Waits longer than this are not worth sitting through in the browser. */
+const MAX_WAIT_MS = 15000;
 let nextSlot = 0;
+/** Set when OpenAlex has said "not until later"; calls fail fast until then. */
+let blocked: OpenAlexBusyError | null = null;
+
+/** For tests. */
+export function resetOpenAlexState() {
+  nextSlot = 0;
+  blocked = null;
+}
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -80,27 +103,33 @@ async function pace(sleep: (ms: number) => Promise<void>) {
 /** Backoff for attempt n (0 based), honouring Retry-After when given. */
 export function backoffMs(attempt: number, retryAfter: string | null): number {
   const after = Number(retryAfter);
-  if (Number.isFinite(after) && after > 0) return Math.min(after, 30) * 1000;
-  return Math.min(2000 * 2 ** attempt, 20000) + Math.floor(Math.random() * 500);
+  if (Number.isFinite(after) && after > 0) return after * 1000;
+  return Math.min(1500 * 2 ** attempt, 8000) + Math.floor(Math.random() * 300);
 }
 
 /**
  * GET an OpenAlex works path through /api/openalex. Requests are paced,
- * and rate limits or brief outages are retried with backoff (about a
- * minute in total) before giving up with OpenAlexBusyError.
+ * and short rate limits or brief outages are retried with backoff
+ * (about ten seconds in total). A daily limit, or a wait too long to
+ * sit through, fails at once with OpenAlexBusyError, and so does every
+ * later call until that wait is over, so a run never hangs.
  */
 export async function oa<T>(
   path: string,
   {
     fetcher = fetch,
     sleep = realSleep,
-    attempts = 5,
+    attempts = 3,
   }: {
     fetcher?: typeof fetch;
     sleep?: (ms: number) => Promise<void>;
     attempts?: number;
   } = {}
 ): Promise<T> {
+  if (blocked) {
+    if (blocked.until && blocked.until.getTime() > Date.now()) throw blocked;
+    blocked = null;
+  }
   for (let attempt = 0; attempt < attempts; attempt++) {
     await pace(sleep);
     let res: Response | null = null;
@@ -120,14 +149,41 @@ export async function oa<T>(
       }
       if (body !== null) return body as T;
     }
+    let wait = backoffMs(attempt, res?.headers.get("retry-after") ?? null);
+    if (res?.status === 429) {
+      const body = (await res.json().catch(() => null)) as
+        | { reason?: string | null; keyed?: boolean }
+        | null;
+      const reset = Number(res.headers.get("x-ratelimit-reset"));
+      const daily = body?.reason === "daily_budget";
+      if (daily || wait > MAX_WAIT_MS) {
+        const secs = daily
+          ? Number.isFinite(reset) && reset > 0
+            ? reset
+            : secondsToUtcMidnight()
+          : wait / 1000;
+        blocked = new OpenAlexBusyError({
+          daily,
+          until: new Date(Date.now() + secs * 1000),
+          keyed: Boolean(body?.keyed),
+        });
+        throw blocked;
+      }
+    }
     if (attempt < attempts - 1) {
-      const wait = backoffMs(attempt, res?.headers.get("retry-after") ?? null);
+      wait = Math.min(wait, MAX_WAIT_MS);
       // Push everyone else back too, so a 429 cools the whole run down.
       nextSlot = Math.max(nextSlot, Date.now() + wait);
       await sleep(wait);
     }
   }
   throw new OpenAlexBusyError();
+}
+
+function secondsToUtcMidnight(): number {
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return Math.ceil((next - now.getTime()) / 1000);
 }
 
 /** Rebuild an abstract from OpenAlex's inverted index format. */
@@ -266,7 +322,7 @@ export type Resolution<R> = {
 export async function resolveWorks<R extends ResolvableRecord>(
   records: R[],
   onProgress?: (done: number, total: number) => void
-): Promise<Resolution<R>> {
+): Promise<Resolution<R> & { blocked: OpenAlexBusyError | null }> {
   const found = new Map<R, OaWork>();
   const missing: R[] = [];
   const busy: R[] = [];
@@ -291,7 +347,10 @@ export async function resolveWorks<R extends ResolvableRecord>(
   }
   let done = 0;
   for (const r of records) {
-    if (!found.has(r)) {
+    if (!found.has(r) && blocked) {
+      // OpenAlex said "not until later": don't ask again for the rest.
+      busy.push(r);
+    } else if (!found.has(r)) {
       try {
         const w = await resolveWork(r);
         if (w) found.set(r, w);
@@ -303,7 +362,7 @@ export async function resolveWorks<R extends ResolvableRecord>(
     }
     onProgress?.(++done, records.length);
   }
-  return { found, missing, busy };
+  return { found, missing, busy, blocked };
 }
 
 /** Metadata for a list of OpenAlex ids, batched 50 per request. */

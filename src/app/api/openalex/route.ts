@@ -44,9 +44,21 @@ export async function GET(request: Request) {
     const headers: Record<string, string> = {};
     const retryAfter = res.headers.get("retry-after");
     if (retryAfter) headers["Retry-After"] = retryAfter;
+    const reset = res.headers.get("x-ratelimit-reset");
+    if (reset) headers["X-RateLimit-Reset"] = reset;
     if (res.status === 429) {
+      const err = (await res.json().catch(() => null)) as
+        | { reason?: string; error?: string }
+        | null;
       return NextResponse.json(
-        { error: "OpenAlex is busy right now.", busy: true },
+        {
+          error: "OpenAlex is busy right now.",
+          busy: true,
+          // "daily_budget" means the free daily allowance is used up
+          // until midnight UTC; retrying sooner cannot help.
+          reason: err?.reason ?? null,
+          keyed: Boolean(apiKey),
+        },
         { status: 429, headers }
       );
     }

@@ -17,6 +17,7 @@ import {
   fetchReferenced,
   isOpenAlexBusy,
   resolveWorks,
+  type OpenAlexBusyError,
   shortId,
   workKind,
   workToRef,
@@ -116,6 +117,7 @@ export default function SnowballClient({
   // Seeds OpenAlex was too busy to answer for; offered for a retry
   // that adds to the current candidates instead of replacing them.
   const [laterSeeds, setLaterSeeds] = useState<RecordRow[]>([]);
+  const [busyInfo, setBusyInfo] = useState<OpenAlexBusyError | null>(null);
   const candMapRef = useRef(
     new Map<string, { work: OaWork; sources: Candidate["sources"] }>()
   );
@@ -262,6 +264,8 @@ export default function SnowballClient({
     setResult(null);
     setError(null);
     setLaterSeeds([]);
+    setBusyInfo(null);
+    let hardBlock: OpenAlexBusyError | null = null;
     const prevSelected = new Map(
       (merging ? candidates ?? [] : []).map((c) => [c.key, c.selected])
     );
@@ -287,6 +291,7 @@ export default function SnowballClient({
         setProgress(`Finding papers in OpenAlex ${done}/${total}...`)
       );
       busy.push(...res.busy);
+      if (res.blocked) hardBlock = res.blocked;
       for (const seed of res.missing) notInOpenAlex.push(seed.title.slice(0, 80));
       const resolved = todo.filter((s) => res.found.has(s));
       for (let i = 0; i < resolved.length; i++) {
@@ -331,8 +336,10 @@ export default function SnowballClient({
           found.forEach(([w, dir]) => add(w, dir));
           newNotes.push(...seedNotes);
         } catch (e) {
-          if (isOpenAlexBusy(e)) busy.push(seed);
-          else newNotes.push(`Skipped ${label}: ${e instanceof Error ? e.message : String(e)}`);
+          if (isOpenAlexBusy(e)) {
+            busy.push(seed);
+            if (e.until) hardBlock = e;
+          } else newNotes.push(`Skipped ${label}: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
       return busy;
@@ -341,7 +348,7 @@ export default function SnowballClient({
     let later: RecordRow[] = [];
     try {
       later = await pass(chosen);
-      if (later.length > 0) {
+      if (later.length > 0 && !hardBlock) {
         // OpenAlex asked us to slow down: let it cool off, then pick
         // up where we left off.
         for (let s = 30; s > 0; s--) {
@@ -387,6 +394,7 @@ export default function SnowballClient({
     setCandidates(list);
     setNotes(newNotes);
     setLaterSeeds(later);
+    setBusyInfo(hardBlock);
     setProgress(null);
     setRunning(false);
   }
@@ -1067,8 +1075,22 @@ export default function SnowballClient({
       {laterSeeds.length > 0 && !running && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-100">
           <span className="mr-auto">
-            OpenAlex is busy, so {laterSeeds.length} paper(s) are still waiting:{" "}
-            {laterSeeds.map((s) => s.title.slice(0, 50)).join("; ")}. The
+            {busyInfo?.daily
+              ? `OpenAlex's free daily allowance for this site is used up, so ${laterSeeds.length} paper(s) are still waiting. It resets ${
+                  busyInfo.until
+                    ? `at ${busyInfo.until.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+                    : "at midnight UTC"
+                }.${
+                  busyInfo.keyed
+                    ? ""
+                    : " Adding a free OpenAlex API key to the site (OPENALEX_API_KEY) raises the allowance tenfold."
+                } `
+              : `OpenAlex is busy, so ${laterSeeds.length} paper(s) are still waiting${
+                  busyInfo?.until
+                    ? ` (it asked us to wait until ${busyInfo.until.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})`
+                    : ""
+                }. `}
+            Waiting: {laterSeeds.map((s) => s.title.slice(0, 50)).join("; ")}. The
             candidates below are kept; trying again adds to them.
           </span>
           <button onClick={() => run(laterSeeds)} className={primaryBtn}>
