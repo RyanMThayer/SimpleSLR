@@ -1,24 +1,25 @@
 import type { ReactNode } from "react";
 
 /**
- * Small line illustrations for the landing page feature cards. They are
- * drawn here (not official logos) so every icon shares one stroke
- * weight and picks up the theme's ink colour through currentColor.
+ * Small line illustrations for the landing page feature cards. Most are
+ * drawn here so every icon shares one stroke weight and picks up the
+ * theme's ink color through currentColor. OpenProject uses its official
+ * mark instead (see BRAND_MARKS).
  * Accent shapes use fillOpacity (not opacity) so their outlines stay
  * crisp while the fill tints in both light and dark themes.
  */
 
 export type FeatureIconName =
+  | BrandName
   | "prisma"
   | "dual"
   | "snowball"
   | "concepts"
   | "ai"
-  | "openproject"
   | "zotero"
   | "privacy";
 
-const ICONS: Record<FeatureIconName, ReactNode> = {
+const ICONS: Record<Exclude<FeatureIconName, BrandName>, ReactNode> = {
   // A PRISMA style flow: identification box narrowing to included.
   prisma: (
     <>
@@ -64,16 +65,6 @@ const ICONS: Record<FeatureIconName, ReactNode> = {
       <circle cx="16.5" cy="17.5" r="2" fill="currentColor" />
     </>
   ),
-  // A Gantt chart of work packages, as in project planning tools.
-  openproject: (
-    <>
-      <path d="M3 3v18h18" />
-      <rect x="6" y="5.5" width="8" height="3" rx="1" fill="currentColor" fillOpacity={0.25} />
-      <rect x="9" y="10.5" width="9" height="3" rx="1" />
-      <rect x="7" y="15.5" width="6" height="3" rx="1" fill="currentColor" fillOpacity={0.25} />
-      <path d="M14 7h2.5v5" className="opacity-60" />
-    </>
-  ),
   // A shelf of library books with a sync arrow.
   zotero: (
     <>
@@ -93,7 +84,37 @@ const ICONS: Record<FeatureIconName, ReactNode> = {
   ),
 };
 
+/**
+ * Official marks for integrations, used only to say that SimpleSLR works
+ * with that product, as the owner's press page permits ("You may use our
+ * logos to inform about OpenProject"). Path from the OpenProject press
+ * kit (https://www.openproject.org/press/) via Simple Icons; shown in
+ * its brand blue on light, and white on brand blue (the kit's inverted
+ * variant) on dark, rather than recolored to the site theme.
+ */
+type BrandName = "openproject";
+
+const BRAND_MARKS: Record<BrandName, { title: string; path: string }> = {
+  openproject: {
+    title: "OpenProject",
+    path: "M19.35.37h-1.86a4.628 4.628 0 0 0-4.652 4.624v5.609H4.652A4.628 4.628 0 0 0 0 15.23v3.721c0 2.569 2.083 4.679 4.652 4.679h1.86c2.57 0 4.652-2.11 4.652-4.679v-3.72c0-.063 0-.158-.005-.158H8.373v3.88c0 1.026-.835 1.886-1.861 1.886h-1.86c-1.027 0-1.861-.864-1.861-1.886V15.23a1.839 1.839 0 0 1 1.86-1.833h14.697c2.57 0 4.652-2.11 4.652-4.679V4.997A4.628 4.628 0 0 0 19.35.37Zm1.861 8.345c0 1.026-.835 1.886-1.861 1.886h-3.721V4.997a1.839 1.839 0 0 1 1.86-1.833h1.86a1.839 1.839 0 0 1 1.862 1.833zm-8.373 9.706a.236.236 0 0 0 0 .03c0 .746.629 1.344 1.396 1.344.767 0 1.395-.594 1.395-1.34a.188.188 0 0 0 0-.034v-3.35h-2.791z",
+  },
+};
+
 export default function FeatureIcon({ name }: { name: FeatureIconName }) {
+  if (name in BRAND_MARKS) {
+    const mark = BRAND_MARKS[name as BrandName];
+    return (
+      <span
+        aria-hidden="true"
+        className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-white text-[#0770B8] ring-1 ring-zinc-200 dark:bg-[#0770B8] dark:text-white dark:ring-[#0770B8]"
+      >
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+          <path d={mark.path} />
+        </svg>
+      </span>
+    );
+  }
   return (
     <span
       aria-hidden="true"
@@ -109,7 +130,7 @@ export default function FeatureIcon({ name }: { name: FeatureIconName }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        {ICONS[name]}
+        {ICONS[name as Exclude<FeatureIconName, BrandName>]}
       </svg>
     </span>
   );
