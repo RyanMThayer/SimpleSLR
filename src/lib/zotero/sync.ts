@@ -30,7 +30,7 @@ import {
   noteHtml,
   plainRef,
   recordToItem,
-  stageCollectionOf,
+  stageCollectionsOf,
   stateHash,
   summarizeChildren,
   tagsOf,
@@ -434,6 +434,7 @@ const PRIORITY: RecordState["outcome"][] = [
 export type PushResult = {
   done: boolean;
   included: number;
+  passedTa: number;
   created: number;
   updated: number;
   notes: number;
@@ -496,13 +497,16 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
         outcome: s.outcome,
         reason: s.reasonId ? reasonLabel.get(s.reasonId) ?? null : null,
         concepts: [...new Set(content.codes.map((c) => c.concept))],
+        passedTa: s.taIncluded,
       };
     };
+    const targetsOf = (st: RecordState | null) => (st ? stageCollectionsOf(st).map((k) => cols.stage[k]) : []);
 
-    // ---- 1. Included studies not in Zotero yet: create them.
+    // ---- 1. Studies past title and abstract screening that are not in
+    // Zotero yet (snowballed or file-imported): create them.
     let rows = await itemRows(supabase, projectId);
     const mapped = new Set(rows.map((r) => r.record_id));
-    const toCreate = includedIds.filter((id) => !mapped.has(id));
+    const toCreate = [...states].filter(([id, s]) => s.taIncluded && !mapped.has(id)).map(([id]) => id);
     let created = 0;
     const attempted = toCreate.length === 0 || timeLeft() > 15_000;
     if (toCreate.length > 0 && attempted) {
@@ -517,7 +521,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
       }
       const items = recs.map((r) => {
         const st = stateOf(r.id);
-        const item = recordToItem(r, cols.stage.included);
+        const item = recordToItem(r, targetsOf(st));
         item.tags = mergeTags(["SimpleSLR"], st ? managedTags(st) : []);
         return item;
       });
@@ -542,7 +546,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
     }
 
     // ---- 2. Every linked item whose wanted state changed.
-    type Pending = { key: string; rows: ItemRow[]; tags: string[]; collection: string | null; note: string | null; hash: string };
+    type Pending = { key: string; rows: ItemRow[]; tags: string[]; collections: string[]; note: string | null; hash: string };
     const pending: Pending[] = [];
     for (const [key, group] of byItemKey(rows)) {
       const active = group
@@ -552,12 +556,11 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
       if (active.length === 0) continue; // only duplicate records: leave it be
       const lead = active[0];
       const tags = managedTags(lead.st);
-      const sc = stageCollectionOf(lead.st);
-      const collection = sc ? cols.stage[sc] : null;
+      const collections = targetsOf(lead.st);
       const note = noteHtml(noteFor(lead.r.record_id));
-      const hash = stateHash(tags, collection, note);
+      const hash = stateHash(tags, collections, note);
       if (group.every((r) => r.pushed_state === hash)) continue;
-      pending.push({ key, rows: group, tags, collection, note, hash });
+      pending.push({ key, rows: group, tags, collections, note, hash });
     }
 
     let updated = 0;
@@ -573,7 +576,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
           key: it.key,
           version: it.version,
           tags: mergeTags(tagsOf(it.data), p.tags),
-          collections: mergeCollections(it.data.collections ?? [], stageKeys, p.collection),
+          collections: mergeCollections(it.data.collections ?? [], stageKeys, p.collections),
         });
       }
       const errs = await updateItems(z, updates);
@@ -626,6 +629,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
     return {
       done: pending.length === 0 && attempted,
       included: includedIds.length,
+      passedTa: [...states.values()].filter((s) => s.taIncluded).length,
       created,
       updated,
       notes,
