@@ -28,6 +28,10 @@ const counts: ReviewCounts = {
   included: 40,
   appraised: 10,
   synthesized: 0,
+  seeds: 8,
+  seedsSearched: 4,
+  snowballFound: 120,
+  snowballScreened: 30,
 };
 
 describe("stage selection", () => {
@@ -61,6 +65,23 @@ describe("stageProgress", () => {
   it("handles empty stages without dividing by zero", () => {
     expect(stageProgress("full_text", { ...counts, ftEligible: 0, ftSettled: 0 }, false).pct).toBe(0);
     expect(stageProgress("search", { ...counts, databasesEnabled: 0 }, false).summary).toMatch(/No databases/);
+  });
+  it("measures snowballing as seeds searched plus found papers screened", () => {
+    const p = stageProgress("snowball", counts, false);
+    expect(p.pct).toBe(37); // (50 + 25) / 2
+    expect(p.summary).toBe("4 of 8 seeds searched · 30 of 120 found papers screened");
+  });
+  it("finishes snowballing at saturation, not before", () => {
+    const all = { ...counts, seedsSearched: 8, snowballScreened: 120 };
+    expect(stageProgress("snowball", all, false).pct).toBe(100);
+    expect(stageProgress("snowball", { ...all, snowballScreened: 119 }, false).pct).toBe(99);
+    // Searches that found nothing new leave nothing to screen.
+    expect(stageProgress("snowball", { ...all, snowballFound: 0, snowballScreened: 0 }, false).pct).toBe(100);
+    expect(stageProgress("snowball", { ...counts, seeds: 0, seedsSearched: 0, snowballFound: 0, snowballScreened: 0 }, false)).toMatchObject({
+      pct: 0,
+      summary: "No included studies to snowball from yet",
+    });
+    expect(stageProgress("snowball", { ...counts, seeds: 0 }, true).pct).toBe(100);
   });
   it("finishes manual stages only when marked done", () => {
     expect(stageProgress("reporting", counts, false).pct).toBe(0);

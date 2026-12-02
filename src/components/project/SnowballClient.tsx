@@ -104,6 +104,9 @@ export default function SnowballClient({
   const projectId = project.id;
   const [seeds, setSeeds] = useState<RecordRow[] | null>(null);
   const [awaitingCount, setAwaitingCount] = useState(0);
+  // Seeds whose backward or forward search is done (or marked done),
+  // for the snowballing progress figure.
+  const [searchedSeeds, setSearchedSeeds] = useState<Set<string>>(new Set());
   const [selectedSeeds, setSelectedSeeds] = useState<Set<string>>(new Set());
   const [dirBack, setDirBack] = useState(true);
   const [dirFwd, setDirFwd] = useState(true);
@@ -234,6 +237,31 @@ export default function SnowballClient({
     setSeeds(recs);
     setSelectedSeeds(new Set(recs.map((r) => r.id)));
 
+    // Searched seeds: recorded searches (migration 0034; missing table
+    // just returns nothing) plus seeds named by snowball imports.
+    const searched = new Set<string>();
+    const [{ data: sRows }, { data: bRows }] = await Promise.all([
+      supabase.from("snowball_seed_searches").select("seed_record_id").eq("project_id", projectId),
+      supabase
+        .from("import_batches")
+        .select("seed_record_id")
+        .eq("project_id", projectId)
+        .in("origin", ["snowball_backward", "snowball_forward"])
+        .not("seed_record_id", "is", null),
+    ]);
+    (sRows ?? []).forEach((r) => searched.add(r.seed_record_id));
+    (bRows ?? []).forEach((r) => r.seed_record_id && searched.add(r.seed_record_id));
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase
+        .from("snowball_links")
+        .select("seed_record_id")
+        .eq("project_id", projectId)
+        .range(from, from + 999);
+      (data ?? []).forEach((r) => searched.add(r.seed_record_id));
+      if (!data || data.length < 1000) break;
+    }
+    setSearchedSeeds(searched);
+
     // Full corpus keys, for existing-flags and import dedup.
     const keys: CorpusKey[] = [];
     for (let from = 0; ; from += 1000) {
@@ -254,6 +282,27 @@ export default function SnowballClient({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+
+  /**
+   * Remember that seeds were searched, for the snowballing progress
+   * figure. Silent and best effort: before migration 0034 the table is
+   * missing and nothing is recorded.
+   */
+  async function recordSearched(rows: { seed: string; dir: Direction | "marked" }[]) {
+    if (rows.length === 0) return;
+    setSearchedSeeds((prev) => new Set([...prev, ...rows.map((r) => r.seed)]));
+    await createClient()
+      .from("snowball_seed_searches")
+      .upsert(
+        rows.map((r) => ({
+          project_id: projectId,
+          seed_record_id: r.seed,
+          direction: r.dir,
+          searched_by: userId,
+        })),
+        { onConflict: "seed_record_id,direction", ignoreDuplicates: true }
+      );
+  }
 
   async function run(retrySeeds?: RecordRow[]) {
     if (!seeds || (!dirBack && !dirFwd)) return;
@@ -279,6 +328,7 @@ export default function SnowballClient({
       seeds.map((s) => s.norm_title ?? normalizeTitle(s.title))
     );
     const notInOpenAlex: string[] = [];
+    const searchedNow: { seed: string; dir: Direction }[] = [];
 
     /**
      * One pass over some seeds. Returns the seeds OpenAlex was too busy
@@ -335,6 +385,8 @@ export default function SnowballClient({
           }
           found.forEach(([w, dir]) => add(w, dir));
           newNotes.push(...seedNotes);
+          if (dirBack) searchedNow.push({ seed: seed.id, dir: "backward" });
+          if (dirFwd) searchedNow.push({ seed: seed.id, dir: "forward" });
         } catch (e) {
           if (isOpenAlexBusy(e)) {
             busy.push(seed);
@@ -365,7 +417,7 @@ export default function SnowballClient({
 
     if (notInOpenAlex.length > 0) {
       newNotes.push(
-        `Not in OpenAlex by DOI or title (${notInOpenAlex.length}): ${notInOpenAlex.join("; ")}. You can add its references or citations from a Scopus or Web of Science export with the file import below.`
+        `Not in OpenAlex by DOI or title (${notInOpenAlex.length}): ${notInOpenAlex.join("; ")}. You can add its references or citations from a Scopus or Web of Science export with the file import below, or mark it searched there if there is nothing to add.`
       );
     }
 
@@ -394,6 +446,7 @@ export default function SnowballClient({
     setCandidates(list);
     setNotes(newNotes);
     setLaterSeeds(later);
+    void recordSearched(searchedNow);
     setBusyInfo(hardBlock);
     setProgress(null);
     setRunning(false);
@@ -672,6 +725,7 @@ export default function SnowballClient({
       setProgress(null);
     }
 
+    await recordSearched([{ seed: seed.id, dir }]);
     setFiBusy(false);
     if (close) {
       setFileSeed(null);
@@ -1012,6 +1066,14 @@ export default function SnowballClient({
                   }}
                 />
                 <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                {searchedSeeds.has(s.id) && (
+                  <span
+                    className="shrink-0 text-xs text-teal-700 dark:text-teal-400"
+                    title="Backward or forward search done for this seed"
+                  >
+                    searched
+                  </span>
+                )}
                 <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{s.year ?? ""}</span>
                 <button
                   onClick={(e) => {
@@ -1361,6 +1423,20 @@ export default function SnowballClient({
               >
                 Cancel
               </button>
+              {!searchedSeeds.has(fileSeed.id) && (
+                <button
+                  onClick={async () => {
+                    await recordSearched([{ seed: fileSeed.id, dir: "marked" }]);
+                    setFileSeed(null);
+                    setFiRefs(null);
+                  }}
+                  disabled={fiBusy}
+                  title="Nothing to import for this paper: count its snowball search as done"
+                  className={`${ghostBtn} ml-auto`}
+                >
+                  Mark searched
+                </button>
+              )}
             </div>
           </div>
         </div>

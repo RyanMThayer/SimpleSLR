@@ -32,7 +32,7 @@ export const STAGES: StageDef[] = [
   { key: "search", subject: "Search and import", label: "Search", phrase: "search", manual: false },
   { key: "title_abstract", subject: "Title and abstract screening", label: "Title/abstract screening", phrase: "title/abstract screening", manual: false },
   { key: "full_text", subject: "Full-text screening", label: "Full-text screening", phrase: "full-text screening", manual: false },
-  { key: "snowball", subject: "Snowballing", label: "Snowballing", phrase: "snowballing", manual: true },
+  { key: "snowball", subject: "Snowballing", label: "Snowballing", phrase: "snowballing", manual: false },
   { key: "appraisal", subject: "Quality appraisal", label: "Quality appraisal", phrase: "quality appraisal", manual: false },
   { key: "synthesis", subject: "Data extraction and synthesis", label: "Extraction and synthesis", phrase: "synthesis", manual: false },
   { key: "reporting", subject: "Reporting", label: "Reporting", phrase: "report", manual: true },
@@ -74,6 +74,14 @@ export type ReviewCounts = {
   included: number;
   appraised: number;
   synthesized: number;
+  /** Snowball seeds: the included studies. */
+  seeds: number;
+  /** Seeds with a backward or forward search done (or marked searched). */
+  seedsSearched: number;
+  /** Active records that snowballing brought in. */
+  snowballFound: number;
+  /** Of those, how many reached a final screening outcome. */
+  snowballScreened: number;
 };
 
 export type StageProgress = {
@@ -129,14 +137,32 @@ export function stageProgress(
       pct = pctOf(c.synthesized, c.included);
       summary = `${c.synthesized} of ${plural(c.included, "included study", "included studies")} coded in the concept matrix`;
       break;
-    case "snowball":
+    case "snowball": {
+      // Two halves of equal weight: searching the seeds, then screening
+      // what the searches found. Papers included from snowballing join
+      // the seed pool, so this only reaches 100 % at saturation (no
+      // unsearched seeds and nothing left to screen).
+      const seedPct = c.seeds > 0 ? (c.seedsSearched / c.seeds) * 100 : 0;
+      const screenPct =
+        c.snowballFound > 0
+          ? (c.snowballScreened / c.snowballFound) * 100
+          : c.seedsSearched > 0
+            ? 100
+            : 0;
+      pct = Math.max(0, Math.min(100, Math.floor((seedPct + screenPct) / 2)));
+      summary =
+        c.seeds === 0
+          ? "No included studies to snowball from yet"
+          : `${c.seedsSearched} of ${plural(c.seeds, "seed")} searched · ${c.snowballScreened} of ${plural(c.snowballFound, "found paper")} screened`;
+      break;
+    }
     case "reporting":
       summary = manualDone ? "Marked done" : "Not marked done yet";
       break;
   }
   if (manualDone) {
     pct = 100;
-    if (stage !== "snowball" && stage !== "reporting") summary += " · marked done";
+    if (stage !== "reporting") summary += " · marked done";
   }
   return { stage, pct, summary };
 }

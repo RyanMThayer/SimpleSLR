@@ -81,7 +81,12 @@ export default function OpenProjectHelpPage() {
           <li><b>Full-text screening:</b> retrievable includes with a final full-text decision.</li>
           <li><b>Quality appraisal</b> (only when on): included studies with every question answered.</li>
           <li><b>Data extraction and synthesis:</b> included studies coded in the concept matrix.</li>
-          <li><b>Snowballing</b> and <b>Reporting:</b> an owner marks them done.</li>
+          <li>
+            <b>Snowballing:</b> half for seeds searched (included studies with a backward or forward search done,
+            a file import, or marked searched), half for found papers with a final screening decision. Papers
+            included from snowballing become new seeds, so it reaches 100% once no new papers turn up.
+          </li>
+          <li><b>Reporting:</b> an owner marks it done.</li>
         </ul>
         <p>The review&apos;s own % complete is the average of its tracked stages.</p>
       </LegalSection>
