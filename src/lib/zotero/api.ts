@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   collectionPaths,
   type ZoteroCollection,
@@ -41,6 +41,8 @@ export type ZClient = {
   /** A stored attachment's file, or null when Zotero has no file for it. */
   file(attachmentKey: string, maxBytes: number): Promise<ArrayBuffer | null>;
   post<T>(path: string, body: unknown, opts?: { writeToken?: boolean }): Promise<T>;
+  /** Upload a PDF as a new stored attachment under an item; returns its key. */
+  attachPdf(parentKey: string, pdf: ArrayBuffer, filename: string): Promise<string>;
 };
 
 export function zoteroClient(apiKey: string, prefix: string): ZClient {
@@ -85,6 +87,83 @@ export function zoteroClient(apiKey: string, prefix: string): ZClient {
         total: total === null ? null : Number(total),
         version: version === null ? null : Number(version),
       };
+    },
+    async attachPdf(parentKey: string, pdf: ArrayBuffer, filename: string) {
+      // Zotero's file upload: create the attachment item, ask for an
+      // upload slot, send the bytes to storage, then register them.
+      const created = await call(
+        "POST",
+        `/${prefix}/items`,
+        [
+          {
+            itemType: "attachment",
+            parentItem: parentKey,
+            linkMode: "imported_file",
+            title: "Full Text PDF",
+            contentType: "application/pdf",
+            filename,
+            tags: [{ tag: "SimpleSLR" }],
+          },
+        ],
+        true
+      );
+      const r = (await created.json()) as { successful?: Record<string, { key: string } | string>; failed?: Record<string, { message?: string }> };
+      const first = r.successful?.["0"];
+      const key = typeof first === "string" ? first : first?.key;
+      if (!key) throw new ZoteroError(r.failed?.["0"]?.message ?? "Zotero did not create the attachment.", 500);
+
+      const bytes = Buffer.from(pdf);
+      const form = new URLSearchParams({
+        md5: createHash("md5").update(bytes).digest("hex"),
+        filename,
+        filesize: String(bytes.length),
+        mtime: String(Date.now()),
+      });
+      const authRes = await fetch(`${BASE}/${prefix}/items/${key}/file`, {
+        method: "POST",
+        headers: {
+          "Zotero-API-Version": "3",
+          "Zotero-API-Key": apiKey,
+          "Content-Type": "application/x-www-form-urlencoded",
+          "If-None-Match": "*",
+        },
+        body: form.toString(),
+        cache: "no-store",
+      });
+      if (!authRes.ok) {
+        const text = await authRes.text().catch(() => "");
+        throw new ZoteroError(
+          authRes.status === 413
+            ? "Zotero storage is full for this library, so PDFs cannot be added. Free up space or upgrade storage on zotero.org."
+            : friendly(authRes.status, `POST file ${key}`, text),
+          authRes.status
+        );
+      }
+      const auth = (await authRes.json()) as { exists?: number; url?: string; contentType?: string; prefix?: string; suffix?: string; uploadKey?: string };
+      if (auth.exists) return key;
+      if (!auth.url || !auth.uploadKey) throw new ZoteroError("Zotero did not offer an upload slot.", 500);
+
+      const up = await fetch(auth.url, {
+        method: "POST",
+        headers: { "Content-Type": auth.contentType ?? "application/octet-stream" },
+        body: Buffer.concat([Buffer.from(auth.prefix ?? "", "utf8"), bytes, Buffer.from(auth.suffix ?? "", "utf8")]),
+        cache: "no-store",
+      });
+      if (up.status !== 201 && !up.ok) throw new ZoteroError(`Zotero file storage refused the upload (${up.status}).`, up.status);
+
+      const reg = await fetch(`${BASE}/${prefix}/items/${key}/file`, {
+        method: "POST",
+        headers: {
+          "Zotero-API-Version": "3",
+          "Zotero-API-Key": apiKey,
+          "Content-Type": "application/x-www-form-urlencoded",
+          "If-None-Match": "*",
+        },
+        body: new URLSearchParams({ upload: auth.uploadKey }).toString(),
+        cache: "no-store",
+      });
+      if (!reg.ok) throw new ZoteroError(friendly(reg.status, `register file ${key}`, await reg.text().catch(() => "")), reg.status);
+      return key;
     },
     async file(attachmentKey: string, maxBytes: number) {
       // Zotero answers with a redirect to its file storage. Follow it by
