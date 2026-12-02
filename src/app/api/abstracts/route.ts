@@ -11,7 +11,9 @@ import { europePmcAbstract, openaireAbstract } from "@/lib/abstracts";
  * POST {ids: [doi, ...]} -> Semantic Scholar batch (plain abstracts)
  */
 
-const UA = "SimpleSLR (https://simple-slr.vercel.app)";
+const UA = "SimpleSLR (https://simpleslr.de)";
+/** Upstream sources sometimes stall; never hold a request open for long. */
+const UPSTREAM_TIMEOUT_MS = 8000;
 
 async function requireUser() {
   const supabase = await createClient();
@@ -49,7 +51,12 @@ export async function GET(request: Request) {
     const res = await fetch(url, {
       headers: { "User-Agent": UA, Accept: "application/json" },
       next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
+    if (res.status === 429 || res.status >= 500) {
+      // Busy or down: say so, so the browser can skip this source.
+      return NextResponse.json({ abstract: null, unavailable: true });
+    }
     if (!res.ok) {
       // A 404 just means the source does not know the DOI.
       return NextResponse.json({ abstract: null });
@@ -64,11 +71,9 @@ export async function GET(request: Request) {
     return NextResponse.json({
       abstract: typeof abs === "string" ? abs : null,
     });
-  } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "fetch failed" },
-      { status: 502 }
-    );
+  } catch {
+    // Timed out or unreachable: not an error worth showing per DOI.
+    return NextResponse.json({ abstract: null, unavailable: true });
   }
 }
 
@@ -94,6 +99,7 @@ export async function POST(request: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json", "User-Agent": UA },
         body: JSON.stringify({ ids: ids.map((d) => `DOI:${d}`) }),
+        signal: AbortSignal.timeout(20000),
       }
     );
     if (!res.ok) {

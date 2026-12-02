@@ -3,6 +3,7 @@ import {
   OpenAlexBusyError,
   bestTitleMatch,
   oa,
+  resetOpenAlexState,
   resolveWorks,
   type OaWork,
 } from "./openalex";
@@ -22,6 +23,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const noSleep = async () => {};
 
 afterEach(() => {
+  resetOpenAlexState();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -45,6 +47,26 @@ describe("oa", () => {
       OpenAlexBusyError
     );
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("fails fast on a daily limit, and for later calls too", async () => {
+    const fetcher = vi.fn(async () =>
+      json({ error: "busy", reason: "daily_budget", keyed: false }, 429, { "X-RateLimit-Reset": "3600" })
+    );
+    const err = (await oa("works?x", { fetcher, sleep: noSleep }).catch((e) => e)) as OpenAlexBusyError;
+    expect(err).toBeInstanceOf(OpenAlexBusyError);
+    expect(err.daily).toBe(true);
+    expect(err.until!.getTime()).toBeGreaterThan(Date.now() + 3500 * 1000);
+    await expect(oa("works?y", { fetcher, sleep: noSleep })).rejects.toBeInstanceOf(OpenAlexBusyError);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not sit through a long Retry-After", async () => {
+    const fetcher = vi.fn(async () => json({ error: "busy" }, 429, { "Retry-After": "600" }));
+    const sleep = vi.fn(noSleep);
+    await expect(oa("works?x", { fetcher, sleep })).rejects.toBeInstanceOf(OpenAlexBusyError);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalledWith(600000);
   });
 
   it("does not retry a 404", async () => {

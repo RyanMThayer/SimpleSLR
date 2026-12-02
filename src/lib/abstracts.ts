@@ -143,6 +143,9 @@ export type LookupRecord = Pick<
  * missing or fails the plausibility check (junk from an index). Pure
  * lookup: returns proposed updates, does not write to the database.
  */
+/** Per lookup time limit in the browser (the server gives up at 8 s). */
+const PER_DOI_TIMEOUT_MS = 12000;
+
 export async function findMissingAbstracts(
   records: LookupRecord[],
   onProgress: (msg: string) => void
@@ -207,6 +210,7 @@ export async function findMissingAbstracts(
     );
     try {
       const res = await fetch("/api/abstracts", {
+        signal: AbortSignal.timeout(30000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: chunk }),
@@ -245,23 +249,42 @@ export async function findMissingAbstracts(
       (byDoi.get(d) ?? []).some((r) => !found.has(r.id))
     );
     if (todo.length === 0) break;
-    for (let i = 0; i < todo.length; i++) {
-      if (i % 10 === 0) {
-        onProgress(`${label}: checking DOIs ${i + 1}/${todo.length}...`);
-      }
-      try {
-        const res = await fetch(
-          `/api/abstracts?src=${src}&doi=${encodeURIComponent(todo[i])}`
-        );
-        if (!res.ok) continue;
-        const body = await res.json();
-        if (typeof body.abstract === "string") {
-          const text = jatsToText(body.abstract);
-          if (text && plausibleAbstract(text)) push(todo[i], text, label);
+    // A few lookups at a time, each with a time limit. If a source
+    // keeps failing it is skipped for the rest of the run instead of
+    // stalling everything.
+    let next = 0;
+    let checked = 0;
+    let failStreak = 0;
+    let gaveUp = false;
+    const worker = async () => {
+      while (!gaveUp && next < todo.length) {
+        const doi = todo[next++];
+        let ok = false;
+        try {
+          const res = await fetch(
+            `/api/abstracts?src=${src}&doi=${encodeURIComponent(doi)}`,
+            { signal: AbortSignal.timeout(PER_DOI_TIMEOUT_MS) }
+          );
+          if (res.ok) {
+            const body = await res.json();
+            ok = !body.unavailable;
+            if (typeof body.abstract === "string") {
+              const text = jatsToText(body.abstract);
+              if (text && plausibleAbstract(text)) push(doi, text, label);
+            }
+          }
+        } catch {
+          /* timed out: counts as a failure */
         }
-      } catch {
-        /* skip this DOI */
+        failStreak = ok ? 0 : failStreak + 1;
+        if (failStreak >= 5) gaveUp = true;
+        checked++;
+        onProgress(`${label}: checking DOIs ${checked}/${todo.length}...`);
       }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    if (gaveUp) {
+      notes.push(`${label} was not responding, so it was skipped this time.`);
     }
   }
 
@@ -284,7 +307,9 @@ export async function findMissingAbstracts(
       }
       const d = normalizeDoi(w.doi);
       if (!d) continue;
-      const res = await fetch(`/api/abstracts?doi=${encodeURIComponent(d)}`);
+      const res = await fetch(`/api/abstracts?doi=${encodeURIComponent(d)}`, {
+        signal: AbortSignal.timeout(PER_DOI_TIMEOUT_MS),
+      });
       if (!res.ok) continue;
       const body = await res.json();
       if (typeof body.abstract === "string") {
