@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { decryptToken, encryptToken, secretKeyConfigured, tokenHint } from "@/lib/openproject/crypto";
-import { collectionItems, librariesForKey, listCollections, zoteroClient } from "@/lib/zotero/api";
+import { collectionItemsSince, librariesForKey, listCollections, zoteroClient } from "@/lib/zotero/api";
 import { itemToRef, libraryPrefix, type ZoteroRef } from "@/lib/zotero/map";
-import { MISSING_TABLES, clientFor, isMissingTables, loadLink, pushIncluded } from "@/lib/zotero/sync";
+import { MISSING_TABLES, clientFor, isMissingTables, loadLink, pullFromZotero, pushToZotero } from "@/lib/zotero/sync";
 
 /**
  * Zotero integration API. One route, several actions:
- *   info, collections, items, push   any project member
+ *   info, collections, items,
+ *   pull, push                       any project member
  *   libraries, connect, disconnect   project owners
  * Every Zotero call happens here on the server; the browser never
  * holds the API key once it is saved.
@@ -21,6 +22,7 @@ type Body = {
   apiKey?: string;
   library?: { type?: string; id?: string; name?: string };
   collectionKey?: string;
+  auto?: boolean;
 };
 
 function errMsg(e: unknown): string {
@@ -150,13 +152,25 @@ export async function POST(req: Request) {
         const link = await loadLink(supabase, projectId);
         if (!link) return NextResponse.json({ error: "Zotero is not connected for this review." });
         const z = await clientFor(supabase, projectId, link);
-        const items = await collectionItems(z, key);
+        const { items, version } = await collectionItemsSince(z, key, 0);
         const refs = items.map(itemToRef).filter((r): r is ZoteroRef => r !== null);
-        return NextResponse.json({ refs, skipped: items.length - refs.length });
+        return NextResponse.json({ refs, skipped: items.length - refs.length, version });
       }
 
+      // Zotero -> SimpleSLR. The background run skips if a teammate
+      // pulled in the last five minutes.
+      case "pull": {
+        const link = await loadLink(supabase, projectId);
+        if (!link) return NextResponse.json({ ok: true, skipped: true });
+        if (body.auto && link.last_pulled_at && Date.now() - Date.parse(link.last_pulled_at) < 5 * 60 * 1000) {
+          return NextResponse.json({ ok: true, skipped: true });
+        }
+        return NextResponse.json({ ok: true, ...(await pullFromZotero(supabase, projectId, user.id)) });
+      }
+
+      // SimpleSLR -> Zotero.
       case "push":
-        return NextResponse.json({ ok: true, ...(await pushIncluded(supabase, projectId)) });
+        return NextResponse.json({ ok: true, ...(await pushToZotero(supabase, projectId)) });
 
       case "disconnect": {
         if (!owner) return ownerOnly();

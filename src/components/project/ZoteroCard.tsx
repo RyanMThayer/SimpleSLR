@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { zApi } from "@/lib/zotero/clientApi";
-import { INCLUDED_COLLECTION_NAME, libraryUrl } from "@/lib/zotero/map";
+import { PARENT_COLLECTION_NAME, STAGE_COLLECTIONS, libraryUrl } from "@/lib/zotero/map";
 import { noAutofillSecret } from "@/lib/ui";
 
 type LinkRow = {
@@ -16,7 +16,29 @@ type LinkRow = {
   last_pushed_at: string | null;
   last_push_count: number | null;
   last_error: string | null;
+  parent_collection_key?: string | null;
+  last_pulled_at?: string | null;
+  last_pull_error?: string | null;
 };
+
+type Watch = {
+  collection_key: string;
+  collection_path: string | null;
+  last_checked_at: string | null;
+  last_imported: number;
+};
+
+type PushReply = {
+  done?: boolean;
+  included?: number;
+  created?: number;
+  updated?: number;
+  notes?: number;
+  remaining?: number;
+  warnings?: string[];
+};
+
+type PullReply = { done?: boolean; imported?: number; refreshed?: number; pdfs?: number; remaining?: number; skipped?: boolean };
 
 type Library = { type: "user" | "group"; id: string; name: string; write: boolean };
 
@@ -32,6 +54,8 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
   const [isOwner, setIsOwner] = useState(false);
   const [configured, setConfigured] = useState(true);
   const [link, setLink] = useState<LinkRow | null>(null);
+  const [watches, setWatches] = useState<Watch[]>([]);
+  const [stats, setStats] = useState<{ linked: number; pdfs: number; notes: number } | null>(null);
   const [missing, setMissing] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -46,12 +70,34 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    const [l, m, i] = await Promise.all([
+    const [l, m, i, w, it] = await Promise.all([
       supabase.from("zotero_links").select("*").eq("project_id", projectId).maybeSingle(),
       supabase.from("project_members").select("role").eq("project_id", projectId).eq("user_id", userId).maybeSingle(),
       zApi<{ configured: boolean }>("info", projectId),
+      supabase
+        .from("zotero_watches")
+        .select("collection_key, collection_path, last_checked_at, last_imported")
+        .eq("project_id", projectId)
+        .order("created_at"),
+      supabase.from("zotero_items").select("pdf_key, zotero_notes").eq("project_id", projectId).limit(5000),
     ]);
-    setMissing(Boolean(l.error && /does not exist|schema cache/i.test(l.error.message)));
+    setWatches((w.data as Watch[] | null) ?? []);
+    const items = (it.data as { pdf_key: string | null; zotero_notes: unknown[] | null }[] | null) ?? null;
+    setStats(
+      items
+        ? {
+            linked: items.length,
+            pdfs: items.filter((x) => x.pdf_key).length,
+            notes: items.filter((x) => (x.zotero_notes ?? []).length > 0).length,
+          }
+        : null
+    );
+    setMissing(
+      Boolean(
+        (l.error && /does not exist|schema cache/i.test(l.error.message)) ||
+          (w.error && /does not exist|schema cache/i.test(w.error.message))
+      )
+    );
     setLink((l.data as LinkRow | null) ?? null);
     setIsOwner(m.data?.role === "owner");
     if (!i.error) setConfigured(i.configured);
@@ -106,31 +152,87 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
     setLibraries(null);
     setEditing(false);
     setMessage(
-      `Connected to ${r.library}. Import from a collection in Discovery (Import into ... > From Zotero), and send included studies from here.`
+      `Connected to ${r.library}. Import a collection in Discovery (Import into ... > From Zotero); new items, PDFs, tags and notes then follow automatically.`
     );
     if (r.warning) setError(r.warning);
     load();
   }
 
+  /** Repeat a sliced server action until it reports done (or 15 rounds). */
+  async function rounds<T extends { done?: boolean; remaining?: number }>(
+    action: string,
+    label: string,
+    each: (r: T) => void
+  ): Promise<{ error?: string; last?: T }> {
+    let last: T | undefined;
+    for (let round = 0; round < 15; round++) {
+      const r = await zApi<T>(action, projectId);
+      if (r.error) return { error: r.error, last };
+      last = r;
+      each(r);
+      if (r.done !== false) break;
+      setMessage(`${label}: ${r.remaining ?? "some"} item${r.remaining === 1 ? "" : "s"} still to go...`);
+    }
+    return { last };
+  }
+
   async function push() {
     begin("push");
-    const r = await zApi<{ included?: number; created?: number; added?: number; removed?: number; warnings?: string[] }>(
-      "push",
-      projectId
-    );
+    const sum = { created: 0, updated: 0, notes: 0 };
+    const warn: string[] = [];
+    const { error: e, last } = await rounds<PushReply>("push", "Sending", (r) => {
+      sum.created += r.created ?? 0;
+      sum.updated += r.updated ?? 0;
+      sum.notes += r.notes ?? 0;
+      warn.push(...(r.warnings ?? []));
+    });
     setBusy(null);
-    if (r.error) {
-      setError(r.error);
-    } else {
+    if (e) setError(e);
+    if (last) {
       const parts = [
-        `${r.included ?? 0} included ${r.included === 1 ? "study is" : "studies are"} in "${INCLUDED_COLLECTION_NAME}"`,
-        r.added ? `${r.added} already in Zotero added to the collection` : null,
-        r.created ? `${r.created} new item${r.created === 1 ? "" : "s"} created` : null,
-        r.removed ? `${r.removed} no longer included taken out of the collection` : null,
+        `${last.included ?? 0} included ${last.included === 1 ? "study" : "studies"} in "${PARENT_COLLECTION_NAME} / ${STAGE_COLLECTIONS.included}"`,
+        sum.created ? `${sum.created} new item${sum.created === 1 ? "" : "s"} created` : null,
+        sum.updated ? `decision tags and collections updated on ${sum.updated} item${sum.updated === 1 ? "" : "s"}` : null,
+        sum.notes ? `${sum.notes} note${sum.notes === 1 ? "" : "s"} with codes and excerpts written` : null,
+        !sum.created && !sum.updated && !sum.notes ? "Zotero was already up to date" : null,
       ].filter(Boolean);
-      setMessage(`${parts.join("; ")}.`);
-      if (r.warnings?.length) setError(`Some items did not save: ${r.warnings.slice(0, 3).join(" ")}`);
+      setMessage(`${parts.join("; ")}.${last.done === false ? " Some items are still to go; click Send again." : ""}`);
+      if (warn.length) setError(`Some items did not save: ${warn.slice(0, 3).join(" ")}`);
     }
+    load();
+  }
+
+  async function pull() {
+    begin("pull");
+    const sum = { imported: 0, refreshed: 0, pdfs: 0 };
+    const { error: e, last } = await rounds<PullReply>("pull", "Reading Zotero", (r) => {
+      sum.imported += r.imported ?? 0;
+      sum.refreshed += r.refreshed ?? 0;
+      sum.pdfs += r.pdfs ?? 0;
+    });
+    setBusy(null);
+    if (e) setError(e);
+    if (last) {
+      setMessage(
+        [
+          `${sum.imported} new item${sum.imported === 1 ? "" : "s"} imported`,
+          `${sum.refreshed} item${sum.refreshed === 1 ? "" : "s"} re-read for tags, notes and PDFs`,
+          `${sum.pdfs} PDF${sum.pdfs === 1 ? "" : "s"} added to the reading room`,
+        ].join("; ") + (last.done === false ? ". More remains; it continues in the background." : ".")
+      );
+    }
+    load();
+  }
+
+  async function unwatch(key: string) {
+    begin(`unwatch-${key}`);
+    const { error: e } = await createClient()
+      .from("zotero_watches")
+      .delete()
+      .eq("project_id", projectId)
+      .eq("collection_key", key);
+    setBusy(null);
+    if (e) setError(e.message);
     load();
   }
 
@@ -160,8 +262,8 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
     <div>
       <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">Zotero</h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
-        Import records from a Zotero collection, and send the included studies to a &ldquo;
-        {INCLUDED_COLLECTION_NAME}&rdquo; collection for citing while you write. Use a group library so the
+        Import records from Zotero collections and keep them in sync, get Zotero PDFs, tags and notes in the
+        review, and send decisions, codes and the included studies back to Zotero. Use a group library so the
         whole team shares it.{" "}
         <Link href={`/help/zotero?from=${projectId}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
           3-step setup guide
@@ -184,7 +286,8 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
       <div className={card}>
         {header}
         <p className="text-sm text-amber-700 dark:text-amber-500">
-          The Zotero integration needs database migration 0032_zotero.sql. Run it in the Supabase SQL Editor first.
+          The Zotero integration needs database migrations 0032_zotero.sql and 0033_zotero_sync.sql. Run them in the
+          Supabase SQL Editor first.
         </p>
       </div>
     );
@@ -230,19 +333,86 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
               </>
             )}
           </p>
+          {link.last_pulled_at && (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Last read from Zotero {new Date(link.last_pulled_at).toLocaleString()}
+              {stats && stats.linked > 0 && (
+                <>
+                  {" "}
+                  · {stats.linked} records linked to Zotero items, {stats.pdfs} with a PDF in Zotero, {stats.notes} with
+                  Zotero notes
+                </>
+              )}
+            </p>
+          )}
           {link.last_error && <p className="mt-1 whitespace-pre-line text-xs text-red-600 dark:text-red-400">{link.last_error}</p>}
+          {link.last_pull_error && (
+            <p className="mt-1 whitespace-pre-line text-xs text-red-600 dark:text-red-400">{link.last_pull_error}</p>
+          )}
+
+          <div className="mt-3 flex flex-col gap-1">
+            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              From Zotero (automatic)
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Every few minutes while someone has the review open, SimpleSLR imports new items from the collections
+              below, reads tags and notes, and copies Zotero PDFs of studies that passed title and abstract screening
+              into the reading room.
+            </p>
+            {watches.length === 0 ? (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                No collection kept in sync yet. Import one in Discovery (Import into ... &gt; From Zotero) and leave
+                &ldquo;Keep this collection in sync&rdquo; ticked.
+              </p>
+            ) : (
+              <ul className="text-sm text-zinc-700 dark:text-zinc-300">
+                {watches.map((w) => (
+                  <li key={w.collection_key} className="flex flex-wrap items-center gap-2">
+                    <span>{w.collection_path ?? w.collection_key}</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {w.last_imported > 0 ? `${w.last_imported} added automatically` : "no new items yet"}
+                      {w.last_checked_at ? ` · checked ${new Date(w.last_checked_at).toLocaleString()}` : ""}
+                    </span>
+                    <button
+                      onClick={() => unwatch(w.collection_key)}
+                      disabled={busy !== null}
+                      className="text-xs text-zinc-500 underline underline-offset-2 hover:text-red-600 dark:text-zinc-400"
+                    >
+                      stop syncing
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="mt-3 flex flex-col gap-1">
+            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              To Zotero (when you click Send)
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Fills the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; collection (Included, Excluded at title and abstract,
+              Excluded at full text), tags each linked item with its decision, exclusion reason and concept codes
+              (tags starting &ldquo;SLR&rdquo;), and adds a note with your codes and excerpts. Your own tags and notes
+              are never changed.
+            </p>
+          </div>
+
           <div className="mt-2 flex flex-wrap gap-2">
             <button onClick={push} disabled={busy !== null || !configured} className={secondary}>
-              {busy === "push" ? "Sending..." : "Send included studies to Zotero"}
+              {busy === "push" ? "Sending..." : "Send to Zotero"}
             </button>
-            {link.included_collection_key && (
+            <button onClick={pull} disabled={busy !== null || !configured} className={secondary}>
+              {busy === "pull" ? "Reading..." : "Get updates from Zotero now"}
+            </button>
+            {(link.parent_collection_key || link.included_collection_key) && (
               <a
-                href={libraryUrl(link.library_type, link.library_id, link.included_collection_key)}
+                href={libraryUrl(link.library_type, link.library_id, link.parent_collection_key ?? link.included_collection_key)}
                 target="_blank"
                 rel="noreferrer"
                 className={secondary}
               >
-                Open the collection
+                Open in Zotero
               </a>
             )}
             {isOwner && (

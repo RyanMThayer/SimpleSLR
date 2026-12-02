@@ -5,15 +5,11 @@ import { createClient } from "@/lib/supabase/client";
 import { parseRis } from "@/lib/ris";
 import { parseBibtex } from "@/lib/bibtex";
 import { parseCsv, guessMapping, rowsToRefs, type ColumnMapping } from "@/lib/csv";
-import {
-  normalizeTitle,
-  normalizeDoi,
-  authorTokens,
-  sharesAuthor,
-} from "@/lib/normalize";
 import type { ParsedRef } from "@/lib/types";
+import { importRefs } from "@/lib/importRefs";
 import { zApi } from "@/lib/zotero/clientApi";
-import type { ZoteroRef } from "@/lib/zotero/map";
+import { plainRef, type ZoteroRef } from "@/lib/zotero/map";
+import { rememberItems } from "@/lib/zotero/remember";
 
 const FIELD_LABELS: { key: keyof ColumnMapping; label: string }[] = [
   { key: "title", label: "Title (required)" },
@@ -58,7 +54,11 @@ export default function ImportClient({
   const [source, setSource] = useState<"file" | "zotero">("file");
   const [collections, setCollections] = useState<{ key: string; path: string; numItems: number | null }[] | null>(null);
   const [collectionKey, setCollectionKey] = useState("");
-  const [zoteroKeys, setZoteroKeys] = useState<string[] | null>(null);
+  // The loaded Zotero items, parallel to refs, and what to watch.
+  const [zoteroRefs, setZoteroRefs] = useState<ZoteroRef[] | null>(null);
+  const [zoteroVersion, setZoteroVersion] = useState<number | null>(null);
+  const [zoteroCollection, setZoteroCollection] = useState<{ key: string; path: string } | null>(null);
+  const [keepSynced, setKeepSynced] = useState(true);
   const [loadingZotero, setLoadingZotero] = useState(false);
 
   useEffect(() => {
@@ -96,7 +96,9 @@ export default function ImportClient({
     if (!col) return;
     reset();
     setLoadingZotero(true);
-    const r = await zApi<{ refs?: ZoteroRef[]; skipped?: number }>("items", projectId, { collectionKey: col.key });
+    const r = await zApi<{ refs?: ZoteroRef[]; skipped?: number; version?: number | null }>("items", projectId, {
+      collectionKey: col.key,
+    });
     setLoadingZotero(false);
     if (r.error) {
       setError(r.error);
@@ -109,8 +111,10 @@ export default function ImportClient({
     }
     setFileName(`Zotero: ${col.path}`);
     if (!sourceLabel) setSourceLabel(sourceLabelDefault || col.path);
-    setRefs(zrefs.map((z) => ({ title: z.title, authors: z.authors, year: z.year, venue: z.venue, abstract: z.abstract, doi: z.doi, url: z.url })));
-    setZoteroKeys(zrefs.map((z) => z.zoteroKey));
+    setRefs(zrefs.map(plainRef));
+    setZoteroRefs(zrefs);
+    setZoteroVersion(r.version ?? null);
+    setZoteroCollection({ key: col.key, path: col.path });
   }
 
   function reset() {
@@ -121,7 +125,7 @@ export default function ImportClient({
     setError(null);
     setResult(null);
     setProgress(null);
-    setZoteroKeys(null);
+    setZoteroRefs(null);
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -220,144 +224,63 @@ export default function ImportClient({
       }
     }
 
-    setProgress("Checking for duplicates...");
-    const existingDois = new Set<string>();
-    // Title matches need corroboration (shared author, or matching year
-    // when authors are missing), so keep authors and year per title.
-    type TitleInfo = { tokens: Set<string>; year: number | null };
-    const existingTitles = new Map<string, TitleInfo[]>();
-    const addTitle = (title: string, info: TitleInfo) => {
-      const list = existingTitles.get(title);
-      if (list) list.push(info);
-      else existingTitles.set(title, [info]);
-    };
-    const corroborated = (title: string, info: TitleInfo): boolean => {
-      const candidates = existingTitles.get(title);
-      if (!candidates) return false;
-      return candidates.some((c) =>
-        c.tokens.size > 0 && info.tokens.size > 0
-          ? sharesAuthor(c.tokens, info.tokens)
-          : c.year !== null && info.year !== null && c.year === info.year
-      );
-    };
-    const pageSize = 1000;
-    for (let from = 0; ; from += pageSize) {
-      const { data, error: exErr } = await supabase
-        .from("records")
-        .select("norm_doi, norm_title, authors, year")
-        .eq("project_id", projectId)
-        .range(from, from + pageSize - 1);
-      if (exErr) {
-        setError(exErr.message);
-        setImporting(false);
-        return;
-      }
-      (data ?? []).forEach((r) => {
-        if (r.norm_doi) existingDois.add(r.norm_doi);
-        if (r.norm_title) {
-          addTitle(r.norm_title, {
-            tokens: authorTokens(r.authors),
-            year: r.year,
-          });
-        }
+    let out;
+    try {
+      out = await importRefs(supabase, {
+        projectId,
+        userId,
+        databaseId,
+        fileName,
+        sourceLabel: sourceLabel || null,
+        refs,
+        onProgress: setProgress,
       });
-      if (!data || data.length < pageSize) break;
-    }
-
-    const { data: batch, error: batchErr } = await supabase
-      .from("import_batches")
-      .insert({
-        project_id: projectId,
-        filename: fileName,
-        source_label: sourceLabel || null,
-        imported_by: userId,
-        database_id: databaseId,
-      })
-      .select("id")
-      .single();
-    if (batchErr || !batch) {
-      setError(batchErr?.message ?? "Could not create the import batch.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
       setImporting(false);
       return;
     }
 
-    let duplicates = 0;
-    let uncorroborated = 0;
-    const rows = refs.map((r) => {
-      const norm_doi = normalizeDoi(r.doi);
-      const norm_title = normalizeTitle(r.title);
-      const info = { tokens: authorTokens(r.authors), year: r.year };
-      const doiDup = norm_doi !== null && existingDois.has(norm_doi);
-      const titleMatched =
-        norm_title !== "" && existingTitles.has(norm_title);
-      const titleDup = titleMatched && corroborated(norm_title, info);
-      const isDup = doiDup || titleDup;
-      if (!isDup && titleMatched) uncorroborated++;
-      if (norm_doi) existingDois.add(norm_doi);
-      if (norm_title) addTitle(norm_title, info);
-      if (isDup) duplicates++;
-      return {
-        project_id: projectId,
-        batch_id: batch.id,
-        title: r.title,
-        authors: r.authors,
-        year: r.year,
-        venue: r.venue,
-        abstract: r.abstract,
-        doi: r.doi,
-        url: r.url,
-        source_label: sourceLabel || null,
-        status: isDup ? "duplicate" : "active",
-        norm_doi,
-        norm_title,
-      };
-    });
-
-    const keys = zoteroKeys && zoteroKeys.length === rows.length ? zoteroKeys : null;
-    for (let i = 0; i < rows.length; i += 200) {
-      setProgress(`Importing ${Math.min(i + 200, rows.length)} / ${rows.length}...`);
-      const { data: inserted, error: insErr } = await supabase
-        .from("records")
-        .insert(rows.slice(i, i + 200))
-        .select("id");
-      if (insErr) {
-        setError(`Import stopped at row ${i}: ${insErr.message}`);
-        setImporting(false);
-        return;
-      }
-      // Remember each record's Zotero item, so sending included studies
-      // back adds the existing item instead of creating a copy.
-      if (keys && inserted && inserted.length === Math.min(200, rows.length - i)) {
-        await supabase.from("zotero_items").upsert(
-          inserted.map((r, j) => ({
+    // Remember each record's Zotero item, so sending to Zotero reuses
+    // it, and its tags, notes and PDF can be read.
+    let watching = false;
+    if (zoteroRefs && zoteroRefs.length === out.recordIds.length) {
+      await rememberItems(supabase, projectId, out.recordIds, zoteroRefs, zoteroVersion);
+      if (keepSynced && zoteroCollection) {
+        const { error: wErr } = await supabase.from("zotero_watches").upsert(
+          {
             project_id: projectId,
-            record_id: r.id,
-            item_key: keys[i + j],
-            origin: "imported",
-          })),
-          { onConflict: "project_id,record_id" }
+            collection_key: zoteroCollection.key,
+            collection_path: zoteroCollection.path,
+            database_id: databaseId,
+            source_label: sourceLabel || null,
+            last_version: zoteroVersion ?? 0,
+            created_by: userId,
+          },
+          { onConflict: "project_id,collection_key" }
         );
+        watching = !wErr;
       }
     }
-
-    await supabase
-      .from("import_batches")
-      .update({ record_count: rows.length })
-      .eq("id", batch.id);
 
     setProgress(null);
     setImporting(false);
     setResult(
-      `Imported ${rows.length} records: ${rows.length - duplicates} new, ${duplicates} marked as duplicates (matching DOI, or matching title confirmed by a shared author or year).` +
-        (uncorroborated > 0
-          ? ` ${uncorroborated} title match(es) had no author or year confirmation and were kept as unique; check them in the records table if that seems off.`
+      `Imported ${out.imported} records: ${out.imported - out.duplicates} new, ${out.duplicates} marked as duplicates (matching DOI, or matching title confirmed by a shared author or year).` +
+        (out.uncorroborated > 0
+          ? ` ${out.uncorroborated} title match(es) had no author or year confirmation and were kept as unique; check them in the records table if that seems off.`
+          : "") +
+        (watching
+          ? " New items added to this Zotero collection will be imported automatically, and PDFs, tags and notes from Zotero are being read in the background."
           : "")
     );
     setRefs(null);
     setCsvRows(null);
     setCsvHeader(null);
     setFileName(null);
+    setZoteroRefs(null);
     onDone?.();
+    if (zoteroRefs) zApi("pull", projectId).catch(() => {});
   }
 
   const withAbstract = refs?.filter((r) => r.abstract).length ?? 0;
@@ -475,6 +398,12 @@ export default function ImportClient({
             <strong>{refs.length}</strong> records parsed · {withAbstract} with
             abstract · {withDoi} with DOI
           </span>
+          {zoteroRefs && (
+            <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <input type="checkbox" checked={keepSynced} onChange={(e) => setKeepSynced(e.target.checked)} />
+              Keep this collection in sync (import items added later)
+            </label>
+          )}
           <button
             onClick={runImport}
             disabled={importing}

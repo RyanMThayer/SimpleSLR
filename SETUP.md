@@ -86,7 +86,7 @@ Lets a review link to one work package in a team's OpenProject plan (dates and a
 
 ### Zotero integration (~2 minutes)
 
-Lets a review import records from a Zotero collection and send its included studies to a "SimpleSLR – Included" collection in a personal or group library. The guide for users is in the app at `/help/zotero`.
+Lets a review import records from Zotero collections (and keep them in sync), copy Zotero PDFs into the reading room, show Zotero tags and notes, and send decisions, codes and included studies back to a "SimpleSLR" collection in a personal or group library. The guide for users is in the app at `/help/zotero`.
 
-1. Run `supabase/migrations/0032_zotero.sql` in the Supabase SQL Editor.
+1. Run `supabase/migrations/0032_zotero.sql`, then `0033_zotero_sync.sql`, in the Supabase SQL Editor.
 2. `OPENPROJECT_SECRET_KEY` must be set in Vercel (see above). It also encrypts the saved Zotero keys, so no new variable is needed.

@@ -37,7 +37,9 @@ function friendly(status: number, path: string, body: string): string {
 
 export type ZClient = {
   prefix: string;
-  get<T>(path: string): Promise<{ data: T; total: number | null }>;
+  get<T>(path: string): Promise<{ data: T; total: number | null; version: number | null }>;
+  /** A stored attachment's file, or null when Zotero has no file for it. */
+  file(attachmentKey: string, maxBytes: number): Promise<ArrayBuffer | null>;
   post<T>(path: string, body: unknown, opts?: { writeToken?: boolean }): Promise<T>;
 };
 
@@ -77,7 +79,36 @@ export function zoteroClient(apiKey: string, prefix: string): ZClient {
     async get<T>(path: string) {
       const res = await call("GET", path);
       const total = res.headers.get("Total-Results");
-      return { data: (await res.json()) as T, total: total === null ? null : Number(total) };
+      const version = res.headers.get("Last-Modified-Version");
+      return {
+        data: (await res.json()) as T,
+        total: total === null ? null : Number(total),
+        version: version === null ? null : Number(version),
+      };
+    },
+    async file(attachmentKey: string, maxBytes: number) {
+      // Zotero answers with a redirect to its file storage. Follow it by
+      // hand so the API key is never sent to the storage host.
+      const res = await fetch(`${BASE}/${prefix}/items/${encodeURIComponent(attachmentKey)}/file`, {
+        headers: { "Zotero-API-Version": "3", "Zotero-API-Key": apiKey },
+        redirect: "manual",
+        cache: "no-store",
+      });
+      if (res.status === 404) return null;
+      let target: Response = res;
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("Location");
+        if (!loc) return null;
+        target = await fetch(loc, { cache: "no-store" });
+      }
+      if (!target.ok) {
+        if (target.status === 404) return null;
+        throw new ZoteroError(friendly(target.status, `GET file ${attachmentKey}`, ""), target.status);
+      }
+      const len = Number(target.headers.get("content-length") ?? 0);
+      if (len > maxBytes) return null;
+      const buf = await target.arrayBuffer();
+      return buf.byteLength > maxBytes ? null : buf;
     },
     async post<T>(path: string, body: unknown, opts?: { writeToken?: boolean }) {
       const res = await call("POST", path, body, opts?.writeToken);
@@ -170,6 +201,56 @@ export async function collectionItems(z: ZClient, collectionKey: string): Promis
   return allPages<ZoteroItem>(z, `/collections/${encodeURIComponent(collectionKey)}/items/top?format=json`);
 }
 
+/** An item's child notes and attachments. */
+export async function childrenOf(z: ZClient, itemKey: string): Promise<ZoteroItem[]> {
+  return allPages<ZoteroItem>(z, `/items/${encodeURIComponent(itemKey)}/children?format=json`, 500);
+}
+
+/**
+ * Items (any type) changed in the library since a version, and the
+ * library's current version. Children carry data.parentItem.
+ */
+export async function changedSince(
+  z: ZClient,
+  since: number,
+  max = 2000
+): Promise<{ items: ZoteroItem[]; version: number | null; complete: boolean }> {
+  const items: ZoteroItem[] = [];
+  let version: number | null = null;
+  for (let start = 0; start < max; start += 100) {
+    const page = await z.get<ZoteroItem[]>(`/${z.prefix}/items?format=json&since=${since}&limit=100&start=${start}`);
+    if (version === null) version = page.version;
+    items.push(...page.data);
+    if (page.data.length < 100) return { items, version, complete: true };
+  }
+  return { items, version, complete: false };
+}
+
+/** Keys of items deleted since a version. */
+export async function deletedSince(z: ZClient, since: number): Promise<string[]> {
+  const r = await z.get<{ items?: string[] }>(`/${z.prefix}/deleted?since=${since}`);
+  return r.data.items ?? [];
+}
+
+/** Top-level items of a collection changed since a version. */
+export async function collectionItemsSince(
+  z: ZClient,
+  collectionKey: string,
+  since: number
+): Promise<{ items: ZoteroItem[]; version: number | null }> {
+  const items: ZoteroItem[] = [];
+  let version: number | null = null;
+  for (let start = 0; start < 10000; start += 100) {
+    const page = await z.get<ZoteroItem[]>(
+      `/${z.prefix}/collections/${encodeURIComponent(collectionKey)}/items/top?format=json&since=${since}&limit=100&start=${start}`
+    );
+    if (version === null) version = page.version;
+    items.push(...page.data);
+    if (page.data.length < 100) break;
+  }
+  return { items, version };
+}
+
 /** Items by key, 50 per request (the API limit for itemKey lists). */
 export async function itemsByKey(z: ZClient, keys: string[]): Promise<ZoteroItem[]> {
   const out: ZoteroItem[] = [];
@@ -234,8 +315,18 @@ export async function updateItems(z: ZClient, items: ZoteroItemData[]): Promise<
   return errors;
 }
 
-export async function createCollection(z: ZClient, name: string): Promise<string> {
-  const r = await z.post<WriteResult>(`/${z.prefix}/collections`, [{ name }], { writeToken: true });
+export async function updateCollections(
+  z: ZClient,
+  cols: { key: string; version: number; name?: string; parentCollection?: string | false }[]
+): Promise<string[]> {
+  if (cols.length === 0) return [];
+  const r = await z.post<WriteResult>(`/${z.prefix}/collections`, cols);
+  return failures(r);
+}
+
+export async function createCollection(z: ZClient, name: string, parentCollection?: string): Promise<string> {
+  const body = parentCollection ? [{ name, parentCollection }] : [{ name }];
+  const r = await z.post<WriteResult>(`/${z.prefix}/collections`, body, { writeToken: true });
   const key = writtenKeys(r).get(0);
   if (!key) throw new ZoteroError(failures(r).join(" ") || "Zotero did not create the collection.", 500);
   return key;
