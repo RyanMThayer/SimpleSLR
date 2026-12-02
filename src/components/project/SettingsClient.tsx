@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import ApiKeysCard from "@/components/project/ApiKeysCard";
 import TeamCard from "@/components/project/TeamCard";
@@ -45,6 +45,22 @@ export default function SettingsClient({
       setIsOwner(data?.role === "owner");
     })();
   }, [project.id, userId]);
+  // Which section is showing. Follows the URL hash (#ai, #team, ...)
+  // so other pages can link straight to a section.
+  const [tab, setTab] = useState<SectionId>("general");
+  useEffect(() => {
+    const fromHash = () => {
+      const h = window.location.hash.slice(1);
+      if (isSection(h)) setTab(h);
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
+  function pick(id: SectionId) {
+    setTab(id);
+    window.history.replaceState(null, "", `#${id}`);
+  }
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -194,360 +210,425 @@ export default function SettingsClient({
     "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50";
   const labelCls =
     "flex flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300";
+  const panel =
+    "mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900";
+  const h2 =
+    "font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50";
+  const lead = "text-sm text-zinc-600 dark:text-zinc-300";
+  const hint = "text-xs text-zinc-600 dark:text-zinc-400";
+  const ok = "text-sm text-emerald-600 dark:text-emerald-400";
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-8">
-      <h1 className="mb-6 font-serif text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
-        Project settings
-      </h1>
-
-      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <p className="text-sm text-zinc-600 dark:text-zinc-300">
-          The research objective and questions live on the project page. The
-          search string and limits live on the Discovery page. The inclusion
-          and exclusion criteria, the exclusion reasons, and the screening
-          highlight keywords live in the screening room, next to where
-          decisions get made.
-        </p>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
+      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="font-serif text-2xl font-semibold text-zinc-900 dark:text-zinc-50">
+          Project settings
+        </h1>
         {!isOwner && (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Owner only: project settings can be changed by project owners.
+          <p className={hint}>
+            Read only: project settings can be changed by project owners.
           </p>
         )}
-        <label className={labelCls}>
-          Name
-          <input
-            {...noAutofill}
-            name="slr-project-name"
-            className={inputCls}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={!isOwner}
-          />
-        </label>
-        <label className={labelCls}>
-          Description
-          <textarea
-            {...noAutofill}
-            name="slr-project-description"
-            className={`${inputCls} min-h-16`}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            disabled={!isOwner}
-            placeholder="What this review is for, e.g. the course, thesis chapter or paper it feeds."
-          />
-        </label>
-        <label className={labelCls}>
-          Registration (PRISMA item 24a)
-          <input
-            {...noAutofill}
-            name="slr-registration"
-            className={inputCls}
-            value={registration}
-            onChange={(e) => setRegistration(e.target.value)}
-            disabled={!isOwner}
-            placeholder="e.g. OSF Registries, 10.17605/OSF.IO/XXXXX, or: not registered"
-          />
-        </label>
-        <label className={labelCls}>
-          Protocol link (PRISMA item 24b)
-          <input
-            {...noAutofill}
-            type="url"
-            name="slr-protocol-url"
-            className={inputCls}
-            value={protocolUrl}
-            onChange={(e) => setProtocolUrl(e.target.value)}
-            disabled={!isOwner}
-            placeholder="https://... where the review protocol can be read, if it was published"
-          />
-        </label>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={save}
-            disabled={saving || !isOwner}
-            className="rounded-md bg-teal-700 px-5 py-2 text-sm font-medium text-zinc-50 transition-colors hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
-          >
-            {saving ? "Saving..." : "Save"}
-          </button>
-          {message && (
-            <span className="text-sm text-emerald-600 dark:text-emerald-400">{message}</span>
-          )}
-        </div>
       </div>
 
-      <TeamCard projectId={project.id} userId={userId} />
-
-      <OpenProjectCard project={project} userId={userId} />
-
-      <ZoteroCard projectId={project.id} userId={userId} />
-
-      <div className="mb-6 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="mb-2 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
-          Snowballing
-        </h2>
-        <SnowballRuleBar project={project} userId={userId} />
-      </div>
-
-      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <div>
-          <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
-            Independent screening
-          </h2>
-          <p className="text-sm text-zinc-600 dark:text-zinc-300">
-            With independent screening on, every record needs the set number
-            of opinions before the team outcome exists, and until then
-            nobody sees anyone else&apos;s decision on it, anywhere.
-            Agreement becomes the team decision; disagreement becomes a
-            conflict any member can settle after discussion, with the
-            settlement logged. Queues balance themselves: each reviewer sees
-            what still needs an opinion they have not given, so with four
-            reviewers and two opinions per record, each covers about half
-            the stack. This is what lets the team write that records were
-            screened independently by multiple reviewers.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            Independent screening
-          </span>
-          <button
-            onClick={() =>
-              independent ? saveOpinions(1, 1) : saveOpinions(2, 2)
-            }
-            disabled={savingReq || !isOwner}
-            role="switch"
-            aria-checked={independent}
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${
-              independent
-                ? "bg-teal-700 dark:bg-teal-400"
-                : "bg-zinc-300 dark:bg-zinc-700"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all dark:bg-zinc-950 ${
-                independent ? "left-[22px]" : "left-0.5"
+      <div className="flex flex-col gap-6 md:flex-row md:items-start md:gap-8">
+        <nav
+          aria-label="Settings sections"
+          className="-mx-1 flex gap-1 overflow-x-auto pb-1 md:sticky md:top-6 md:mx-0 md:w-48 md:shrink-0 md:flex-col md:overflow-visible md:pb-0"
+        >
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => pick(s.id)}
+              aria-current={tab === s.id ? "page" : undefined}
+              className={`shrink-0 rounded-md px-3 py-2 text-left text-sm transition-colors ${
+                tab === s.id
+                  ? "bg-teal-50 font-medium text-teal-800 dark:bg-teal-950 dark:text-teal-200"
+                  : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
               }`}
-            />
-          </button>
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {independent
-              ? "On: both stages default to 2 opinions; adjust per stage below."
-              : "Off: classic single screening (1 opinion per record)."}
-          </span>
-        </div>
-        {independent && (
-          <div className="flex flex-wrap gap-6">
-            <label className={labelCls}>
-              Title/abstract: opinions per record
-              <select
-                value={reqTa}
-                onChange={(e) => saveOpinions(Number(e.target.value), reqFt)}
-                disabled={savingReq || !isOwner}
-                className={inputCls}
-              >
-                {[1, 2, 3].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={labelCls}>
-              Full text: opinions per record
-              <select
-                value={reqFt}
-                onChange={(e) => saveOpinions(reqTa, Number(e.target.value))}
-                disabled={savingReq || !isOwner}
-                className={inputCls}
-              >
-                {[1, 2, 3].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-        {reqMsg && (
-          <span className="text-sm text-emerald-600 dark:text-emerald-400">
-            {reqMsg}
-          </span>
-        )}
-      </div>
-
-      <div className="mb-6 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
-              AI assistance
-            </h2>
-            <p className="text-sm text-zinc-600 dark:text-zinc-300">
-              When off, the AI prescreen and the AI pass are hidden for every
-              member and the server refuses to run them. Suggestions already
-              made stay where they are.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={ai}
-            aria-label="AI features"
-            disabled={savingAi || !isOwner}
-            onClick={() => (ai ? saveAi(false) : setTermsOpen(true))}
-            className={`relative mt-1 h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-              ai ? "bg-teal-700 dark:bg-teal-400" : "bg-zinc-300 dark:bg-zinc-700"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                ai ? "translate-x-5" : ""
-              }`}
-            />
-          </button>
-        </div>
-        {aiMsg && (
-          <span className="text-sm text-emerald-600 dark:text-emerald-400">{aiMsg}</span>
-        )}
-        {termsOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
-            onClick={() => setTermsOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Turn on AI features"
-              onClick={(e) => e.stopPropagation()}
-              className="flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
             >
-              <h2 className="font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-                Turn on AI features?
-              </h2>
-              <AiTermsNotice />
-              <div className="flex justify-end gap-2">
+              {s.label}
+              <span className="hidden text-xs font-normal text-zinc-500 md:block dark:text-zinc-400">
+                {s.blurb}
+              </span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="min-w-0 flex-1">
+          {error && (
+            <p className="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
+              {error}
+            </p>
+          )}
+
+          {/* Every section stays mounted so unsaved input and loaded
+              integration state survive switching tabs. */}
+          <section hidden={tab !== "general"} aria-label="General">
+            <div className={panel}>
+              <div>
+                <h2 className={h2}>About this review</h2>
+                <p className={lead}>
+                  The name and description appear on the dashboard and the
+                  project page.
+                </p>
+              </div>
+              <label className={labelCls}>
+                Name
+                <input
+                  {...noAutofill}
+                  name="slr-project-name"
+                  className={inputCls}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  disabled={!isOwner}
+                />
+              </label>
+              <label className={labelCls}>
+                Description
+                <textarea
+                  {...noAutofill}
+                  name="slr-project-description"
+                  className={`${inputCls} min-h-20`}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  disabled={!isOwner}
+                  placeholder="What this review is for, e.g. the course, thesis chapter or paper it feeds."
+                />
+              </label>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <label className={labelCls}>
+                  Registration (PRISMA item 24a)
+                  <input
+                    {...noAutofill}
+                    name="slr-registration"
+                    className={inputCls}
+                    value={registration}
+                    onChange={(e) => setRegistration(e.target.value)}
+                    disabled={!isOwner}
+                    placeholder="e.g. OSF Registries, 10.17605/OSF.IO/XXXXX, or: not registered"
+                  />
+                </label>
+                <label className={labelCls}>
+                  Protocol link (PRISMA item 24b)
+                  <input
+                    {...noAutofill}
+                    type="url"
+                    name="slr-protocol-url"
+                    className={inputCls}
+                    value={protocolUrl}
+                    onChange={(e) => setProtocolUrl(e.target.value)}
+                    disabled={!isOwner}
+                    placeholder="https://... where the review protocol can be read, if it was published"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center gap-3">
                 <button
-                  type="button"
-                  onClick={() => setTermsOpen(false)}
-                  className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  onClick={save}
+                  disabled={saving || !isOwner}
+                  className="rounded-md bg-teal-700 px-5 py-2 text-sm font-medium text-zinc-50 transition-colors hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
                 >
-                  Cancel
+                  {saving ? "Saving..." : "Save"}
                 </button>
-                <button
-                  type="button"
-                  disabled={savingAi}
-                  onClick={async () => {
-                    await saveAi(true);
-                    setTermsOpen(false);
-                  }}
-                  className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
-                >
-                  I understand, turn on AI
-                </button>
+                {message && <span className={ok}>{message}</span>}
               </div>
             </div>
-          </div>
-        )}
-      </div>
+            <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+              <p className="mb-1 font-medium text-zinc-700 dark:text-zinc-300">
+                Looking for something else?
+              </p>
+              <ul className="list-disc space-y-0.5 pl-5">
+                <li>Research objective and questions: the project page.</li>
+                <li>Search string and limits: the Discovery page.</li>
+                <li>
+                  Inclusion and exclusion criteria, exclusion reasons and
+                  highlight keywords: the screening room.
+                </li>
+              </ul>
+            </div>
+          </section>
 
-      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <div>
-          <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
-            Quality appraisal
-          </h2>
-          <p className="text-sm text-zinc-600 dark:text-zinc-300">
-            Assess the quality of each study you read in full, following
-            Kitchenham and Charters (2007): answer a checklist Yes /
-            Partly / No for each study and report a quality score on
-            the Report page (PRISMA item 11). Owners load the starter
-            checklist in the reading room (the Dybå and Dingsøyr
-            criteria for IS and eGovernment studies, or MMAT for mixed
-            methods) and can edit every question. Appraisal is descriptive and
-            never changes screening outcomes. Turning it off hides it
-            everywhere but keeps any judgments already recorded.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            Quality appraisal
-          </span>
-          <button
-            onClick={() => 
-              saveAppraisal(
-                { appraisal_enabled: !appraisalOn },
-                appraisalOn
-                  ? "Appraisal turned off. Recorded judgments are kept."
-                  : "Appraisal turned on. Open the reading room to choose a checklist."
+          <section hidden={tab !== "team"} aria-label="Team">
+            <TeamCard projectId={project.id} userId={userId} />
+          </section>
+
+          <section hidden={tab !== "screening"} aria-label="Screening">
+            <div className={panel}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className={h2}>Independent screening</h2>
+                  <p className={lead}>
+                    Each record needs more than one reviewer&apos;s opinion,
+                    and nobody sees the others&apos; decisions until it has
+                    them.
+                  </p>
+                </div>
+                <Switch
+                  on={independent}
+                  label="Independent screening"
+                  disabled={savingReq || !isOwner}
+                  onClick={() =>
+                    independent ? saveOpinions(1, 1) : saveOpinions(2, 2)
+                  }
+                />
+              </div>
+              <p className={hint}>
+                {independent
+                  ? "On: both stages default to 2 opinions; adjust per stage below."
+                  : "Off: classic single screening (1 opinion per record)."}
+              </p>
+              {independent && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className={labelCls}>
+                    Title/abstract: opinions per record
+                    <select
+                      value={reqTa}
+                      onChange={(e) =>
+                        saveOpinions(Number(e.target.value), reqFt)
+                      }
+                      disabled={savingReq || !isOwner}
+                      className={inputCls}
+                    >
+                      {[1, 2, 3].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={labelCls}>
+                    Full text: opinions per record
+                    <select
+                      value={reqFt}
+                      onChange={(e) =>
+                        saveOpinions(reqTa, Number(e.target.value))
+                      }
+                      disabled={savingReq || !isOwner}
+                      className={inputCls}
+                    >
+                      {[1, 2, 3].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               )}
-            disabled={savingAppraisal || !isOwner}
-            role="switch"
-            aria-checked={appraisalOn}
-            aria-label="Quality appraisal"
-            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-              appraisalOn
-                ? "bg-teal-700 dark:bg-teal-400"
-                : "bg-zinc-300 dark:bg-zinc-700"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all dark:bg-zinc-950 ${
-                appraisalOn ? "left-[22px]" : "left-0.5"
-              }`}
-            />
-          </button>
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {appraisalOn ? "On" : "Off"}
-          </span>
+              <More>
+                Agreement becomes the team decision; disagreement becomes a
+                conflict any member can settle after discussion, with the
+                settlement logged. Queues balance themselves: each reviewer
+                sees what still needs an opinion they have not given, so
+                with four reviewers and two opinions per record, each
+                covers about half the stack. This is what lets the team
+                write that records were screened independently by multiple
+                reviewers.
+              </More>
+              {reqMsg && <span className={ok}>{reqMsg}</span>}
+            </div>
+
+            <div className={panel}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className={h2}>Quality appraisal</h2>
+                  <p className={lead}>
+                    Score each full-text study against a checklist,
+                    following Kitchenham and Charters (2007).
+                  </p>
+                </div>
+                <Switch
+                  on={appraisalOn}
+                  label="Quality appraisal"
+                  disabled={savingAppraisal || !isOwner}
+                  onClick={() =>
+                    saveAppraisal(
+                      { appraisal_enabled: !appraisalOn },
+                      appraisalOn
+                        ? "Appraisal turned off. Recorded judgments are kept."
+                        : "Appraisal turned on. Open the reading room to choose a checklist."
+                    )
+                  }
+                />
+              </div>
+              {appraisalOn && (
+                <div className="flex items-start justify-between gap-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                  <div>
+                    <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                      Independent appraisal
+                    </p>
+                    <p className={hint}>
+                      {appraisalInd
+                        ? "On: each reviewer appraises on their own; the Report marks disagreements."
+                        : "Off: the team keeps one shared appraisal per study."}
+                    </p>
+                  </div>
+                  <Switch
+                    on={appraisalInd}
+                    label="Independent appraisal"
+                    disabled={savingAppraisal || !isOwner}
+                    onClick={() =>
+                      saveAppraisal(
+                        { appraisal_independent: !appraisalInd },
+                        "Saved. The reading room and Report follow the new mode on next load."
+                      )
+                    }
+                  />
+                </div>
+              )}
+              <More>
+                Answer a checklist Yes / Partly / No for each study and
+                report a quality score on the Report page (PRISMA item 11).
+                Owners load the starter checklist in the reading room (the
+                Dybå and Dingsøyr criteria for IS and eGovernment studies,
+                or MMAT for mixed methods) and can edit every question.
+                Appraisal is descriptive and never changes screening
+                outcomes. Turning it off hides it everywhere but keeps any
+                judgments already recorded.
+              </More>
+              {appraisalMsg && <span className={ok}>{appraisalMsg}</span>}
+            </div>
+
+            <div className={panel}>
+              <div>
+                <h2 className={h2}>Snowballing</h2>
+                <p className={lead}>
+                  When the team stops following references and citations.
+                </p>
+              </div>
+              <SnowballRuleBar project={project} userId={userId} />
+            </div>
+          </section>
+
+          <section hidden={tab !== "ai"} aria-label="AI">
+            <div className={panel}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className={h2}>AI assistance</h2>
+                  <p className={lead}>
+                    When off, the AI prescreen and the AI pass are hidden for
+                    every member and the server refuses to run them.
+                    Suggestions already made stay where they are.
+                  </p>
+                </div>
+                <Switch
+                  on={ai}
+                  label="AI features"
+                  disabled={savingAi || !isOwner}
+                  onClick={() => (ai ? saveAi(false) : setTermsOpen(true))}
+                />
+              </div>
+              {aiMsg && <span className={ok}>{aiMsg}</span>}
+            </div>
+            {ai && <ApiKeysCard />}
+          </section>
+
+          <section hidden={tab !== "integrations"} aria-label="Integrations">
+            <OpenProjectCard project={project} userId={userId} />
+            <ZoteroCard projectId={project.id} userId={userId} />
+          </section>
         </div>
-        {appraisalOn && (
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Independent appraisal
-            </span>
-            <button
-              onClick={() => 
-                  saveAppraisal(
-                    { appraisal_independent: !appraisalInd },
-                    "Saved. The reading room and Report follow the new mode on next load."
-                  )}
-              disabled={savingAppraisal || !isOwner}
-              role="switch"
-              aria-checked={appraisalInd}
-              aria-label="Independent appraisal"
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-                appraisalInd
-                  ? "bg-teal-700 dark:bg-teal-400"
-                  : "bg-zinc-300 dark:bg-zinc-700"
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all dark:bg-zinc-950 ${
-                  appraisalInd ? "left-[22px]" : "left-0.5"
-                }`}
-              />
-            </button>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">
-              {appraisalInd
-                ? "On: each reviewer appraises on their own; the Report marks disagreements."
-                : "Off: the team keeps one shared appraisal per study."}
-            </span>
-          </div>
-        )}
-        {appraisalMsg && (
-          <span className="text-sm text-emerald-600 dark:text-emerald-400">
-            {appraisalMsg}
-          </span>
-        )}
       </div>
 
-      {ai && <ApiKeysCard />}
-
-      {error && (
-        <p className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </p>
+      {termsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
+          onClick={() => setTermsOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Turn on AI features"
+            onClick={(e) => e.stopPropagation()}
+            className="flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            <h2 className="font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+              Turn on AI features?
+            </h2>
+            <AiTermsNotice />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTermsOpen(false)}
+                className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingAi}
+                onClick={async () => {
+                  await saveAi(true);
+                  setTermsOpen(false);
+                }}
+                className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
+              >
+                I understand, turn on AI
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
+  );
+}
+
+const SECTIONS = [
+  { id: "general", label: "General", blurb: "Name and registration" },
+  { id: "team", label: "Team", blurb: "Members and roles" },
+  { id: "screening", label: "Screening", blurb: "Reviewers, appraisal, snowballing" },
+  { id: "ai", label: "AI", blurb: "AI on or off, API keys" },
+  { id: "integrations", label: "Integrations", blurb: "OpenProject and Zotero" },
+] as const;
+
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+function isSection(v: string): v is SectionId {
+  return SECTIONS.some((s) => s.id === v);
+}
+
+function Switch({
+  on,
+  label,
+  disabled,
+  onClick,
+}: {
+  on: boolean;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={`relative mt-1 h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+        on ? "bg-teal-700 dark:bg-teal-400" : "bg-zinc-300 dark:bg-zinc-700"
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform dark:bg-zinc-950 ${
+          on ? "translate-x-5" : ""
+        }`}
+      />
+    </button>
+  );
+}
+
+/** Longer explanation, folded away so the card reads at a glance. */
+function More({ children }: { children: ReactNode }) {
+  return (
+    <details className="group text-sm text-zinc-600 dark:text-zinc-300">
+      <summary className="cursor-pointer select-none text-xs font-medium text-teal-700 hover:underline dark:text-teal-400">
+        How this works
+      </summary>
+      <p className="mt-2">{children}</p>
+    </details>
   );
 }

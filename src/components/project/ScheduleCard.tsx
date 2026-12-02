@@ -144,7 +144,7 @@ export default function ScheduleCard({
         {stages.length === 0 ? (
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             No stages tracked yet. A project owner picks them in{" "}
-            <Link href={`/projects/${projectId}/settings`} className="underline underline-offset-2">
+            <Link href={`/projects/${projectId}/settings#integrations`} className="underline underline-offset-2">
               Project settings
             </Link>
             .
