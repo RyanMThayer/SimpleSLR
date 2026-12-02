@@ -31,7 +31,10 @@ const csp = [
   "font-src 'self' data:",
   "worker-src 'self' blob:",
   "object-src 'none'",
-  "frame-src https://accounts.google.com/gsi/",
+  // The full-text screening view shows a record's PDF in an iframe from
+  // a short-lived signed Supabase Storage link; only that bucket's signed
+  // URLs may be framed.
+  `frame-src https://accounts.google.com/gsi/ ${supabaseOrigin}/storage/v1/object/sign/fulltexts/`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
