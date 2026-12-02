@@ -1,17 +1,25 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-import { europePmcAbstract, openaireAbstract } from "@/lib/abstracts";
+import {
+  europePmcAbstract,
+  landingPageAbstract,
+  openaireAbstract,
+} from "@/lib/abstracts";
 
 /**
  * Authenticated proxy for abstract lookups, keeping third party CORS
  * behavior out of the browser. All sources are free and keyless:
- * GET  ?doi=...&src=crossref|europepmc|openaire
+ * GET  ?doi=...&src=crossref|europepmc|openaire|landing
+ *      (landing reads the publisher page the DOI points to)
  *      -> one abstract (raw markup allowed; stripped client side)
  * POST {ids: [doi, ...]} -> Semantic Scholar batch (plain abstracts)
  */
 
-const UA = "SimpleSLR (https://simpleslr.de)";
+const contact = process.env.OPENALEX_MAILTO?.trim();
+// Crossref puts requests with a contact address in its polite pool.
+const UA = `SimpleSLR (https://simpleslr.de${contact ? `; mailto:${contact}` : ""})`;
+const PAGE_UA = "Mozilla/5.0 (compatible; SimpleSLR/1.0; +https://simpleslr.de)";
 /** Upstream sources sometimes stall; never hold a request open for long. */
 const UPSTREAM_TIMEOUT_MS = 8000;
 
@@ -35,9 +43,19 @@ export async function GET(request: Request) {
     !doi ||
     doi.length > 300 ||
     doi.includes("..") ||
-    !["crossref", "europepmc", "openaire"].includes(src)
+    !["crossref", "europepmc", "openaire", "landing"].includes(src)
   ) {
     return NextResponse.json({ error: "bad request" }, { status: 400 });
+  }
+  if (src === "landing") {
+    try {
+      const html = await fetchLandingPage(doi);
+      return NextResponse.json({
+        abstract: html ? landingPageAbstract(html) : null,
+      });
+    } catch {
+      return NextResponse.json({ abstract: null, unavailable: true });
+    }
   }
   const url =
     src === "europepmc"
@@ -92,19 +110,31 @@ export async function POST(request: Request) {
   ) {
     return NextResponse.json({ error: "bad request" }, { status: 400 });
   }
+  const s2Key = process.env.SEMANTIC_SCHOLAR_API_KEY?.trim();
   try {
-    const res = await fetch(
-      "https://api.semanticscholar.org/graph/v1/paper/batch?fields=abstract",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "User-Agent": UA },
-        body: JSON.stringify({ ids: ids.map((d) => `DOI:${d}`) }),
-        signal: AbortSignal.timeout(20000),
-      }
-    );
-    if (!res.ok) {
+    let res: Response | null = null;
+    // Keyless Semantic Scholar rate limits are shared and bursty: a
+    // couple of short retries usually get through.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      res = await fetch(
+        "https://api.semanticscholar.org/graph/v1/paper/batch?fields=abstract",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "User-Agent": UA,
+            ...(s2Key ? { "x-api-key": s2Key } : {}),
+          },
+          body: JSON.stringify({ ids: ids.map((d) => `DOI:${d}`) }),
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      if (res.status !== 429 && res.status < 500) break;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt));
+    }
+    if (!res || !res.ok) {
       return NextResponse.json(
-        { error: `Semantic Scholar responded ${res.status}` },
+        { error: `Semantic Scholar responded ${res?.status ?? "nothing"}` },
         { status: 502 }
       );
     }
@@ -121,4 +151,63 @@ export async function POST(request: Request) {
       { status: 502 }
     );
   }
+}
+
+/** Public https hosts only: never follow a redirect into a private network. */
+function safeUrl(u: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(u);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  const h = url.hostname.toLowerCase();
+  if (
+    h === "localhost" ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal") ||
+    /^[\d.]+$/.test(h) ||
+    h.includes(":")
+  ) {
+    return null;
+  }
+  return url;
+}
+
+/**
+ * HTML of the page a DOI resolves to, following up to six redirects
+ * by hand so every hop is checked, within about eight seconds, and
+ * reading at most 2 MB. Null when the page is not reachable as HTML.
+ */
+async function fetchLandingPage(doi: string): Promise<string | null> {
+  const deadline = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  let url = safeUrl(`https://doi.org/${doi.split("/").map(encodeURIComponent).join("/")}`);
+  for (let hop = 0; url && hop < 7; hop++) {
+    const res = await fetch(url, {
+      redirect: "manual",
+      headers: { "User-Agent": PAGE_UA, Accept: "text/html,application/xhtml+xml" },
+      signal: deadline,
+      cache: "no-store",
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      url = loc ? safeUrl(new URL(loc, url).toString()) : null;
+      continue;
+    }
+    if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) return null;
+    const reader = res.body?.getReader();
+    if (!reader) return null;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (size < 2_000_000) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      chunks.push(value);
+      size += value.length;
+    }
+    reader.cancel().catch(() => {});
+    return new TextDecoder().decode(Buffer.concat(chunks));
+  }
+  return null;
 }

@@ -33,6 +33,8 @@ With confirmation off, creating an account signs you in immediately and Supabase
 
 Recommended: set `OPENALEX_API_KEY` to a free OpenAlex API key (sign up at openalex.org, then copy it from openalex.org/settings/api-key). Since 2026 OpenAlex no longer has an email-based "polite pool", and calls without a key get a very small daily allowance shared by everyone on the same server addresses, so snowballing and abstract lookup quickly hit "Rate limit exceeded" without one. `OPENALEX_MAILTO` is still passed along but no longer raises the limit.
 
+Optional: set `SEMANTIC_SCHOLAR_API_KEY` (free, request one at semanticscholar.org/product/api) so abstract lookup is rate limited less often.
+
 Already deployed before setting the variables? Add them under the project's **Settings, then Environment Variables** (apply to all environments). Variables are baked in at build time, so trigger a new build afterward: either push any commit, or open the **Deployments** tab, click the three dot menu on the latest deployment, and choose **Redeploy**.
 
 ## 4. Tell Supabase about your URL (~2 minutes)
