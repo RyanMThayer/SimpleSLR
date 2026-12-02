@@ -35,6 +35,12 @@ const FEATURES = [
     cta: "See the setup guide",
   },
   {
+    title: "Works with Zotero",
+    body: "Import records from a Zotero collection, and send your included studies to a shared group library, ready to cite while you write.",
+    href: "/help/zotero",
+    cta: "See the setup guide",
+  },
+  {
     title: "Privacy and data handling",
     body: "The site serves no ads and uses only cookieless, aggregate page view statistics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, and review data exports as CSV at any time.",
   },

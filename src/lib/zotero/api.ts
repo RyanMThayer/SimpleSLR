@@ -1,0 +1,242 @@
+import { randomBytes } from "node:crypto";
+import {
+  collectionPaths,
+  type ZoteroCollection,
+  type ZoteroItem,
+  type ZoteroItemData,
+} from "./map";
+
+/**
+ * SERVER ONLY. A small Zotero Web API v3 client. The key goes in the
+ * Zotero-API-Key header; it never reaches the browser.
+ */
+
+const BASE = "https://api.zotero.org";
+
+export class ZoteroError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function friendly(status: number, path: string, body: string): string {
+  if (status === 403) {
+    return /write/i.test(body) || /POST|PATCH/.test(path)
+      ? "The Zotero key cannot write to this library. Edit the key on zotero.org and tick \"Allow write access\" (and Read/Write for the group)."
+      : "Zotero refused the key. Check it on zotero.org under Settings > Security > Applications, or create a new one.";
+  }
+  if (status === 404) return "Zotero could not find that library or collection, or the key cannot see it.";
+  if (status === 409) return "The Zotero library is locked by another sync right now. Try again in a minute.";
+  if (status === 412) return "The library changed in Zotero while SimpleSLR was working. Try again.";
+  if (status === 413) return "Zotero rejected a request as too large.";
+  if (status === 429) return "Zotero is rate limiting requests. Try again in a minute.";
+  return `Zotero returned ${status}${body ? `: ${body.slice(0, 200)}` : ""}.`;
+}
+
+export type ZClient = {
+  prefix: string;
+  get<T>(path: string): Promise<{ data: T; total: number | null }>;
+  post<T>(path: string, body: unknown, opts?: { writeToken?: boolean }): Promise<T>;
+};
+
+export function zoteroClient(apiKey: string, prefix: string): ZClient {
+  async function call(method: string, path: string, body?: unknown, writeToken = false): Promise<Response> {
+    const headers: Record<string, string> = {
+      "Zotero-API-Version": "3",
+      "Zotero-API-Key": apiKey,
+    };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (writeToken) headers["Zotero-Write-Token"] = randomBytes(16).toString("hex");
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(`${BASE}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: "no-store",
+      });
+      // Zotero asks clients to wait on 429 and 503 (Retry-After seconds).
+      if ((res.status === 429 || res.status === 503) && attempt < 2) {
+        const wait = Math.min(Number(res.headers.get("Retry-After")) || 2, 10);
+        await new Promise((r) => setTimeout(r, wait * 1000));
+        continue;
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new ZoteroError(friendly(res.status, `${method} ${path}`, text), res.status);
+      }
+      // Backoff asks for a pause before the next request.
+      const backoff = Number(res.headers.get("Backoff"));
+      if (backoff > 0) await new Promise((r) => setTimeout(r, Math.min(backoff, 10) * 1000));
+      return res;
+    }
+  }
+  return {
+    prefix,
+    async get<T>(path: string) {
+      const res = await call("GET", path);
+      const total = res.headers.get("Total-Results");
+      return { data: (await res.json()) as T, total: total === null ? null : Number(total) };
+    },
+    async post<T>(path: string, body: unknown, opts?: { writeToken?: boolean }) {
+      const res = await call("POST", path, body, opts?.writeToken);
+      return (await res.json()) as T;
+    },
+  };
+}
+
+// ----------------------------------------------------------------
+// Key and libraries
+// ----------------------------------------------------------------
+
+type KeyInfo = {
+  userID: number;
+  username?: string;
+  access?: {
+    user?: { library?: boolean; write?: boolean };
+    groups?: Record<string, { library?: boolean; write?: boolean }>;
+  };
+};
+
+export type Library = {
+  type: "user" | "group";
+  id: string;
+  name: string;
+  write: boolean;
+};
+
+/** Every library the key can read: My Library plus the user's groups. */
+export async function librariesForKey(apiKey: string): Promise<{ username: string | null; libraries: Library[] }> {
+  const anon = zoteroClient(apiKey, "");
+  let info: KeyInfo;
+  try {
+    info = (await anon.get<KeyInfo>(`/keys/${encodeURIComponent(apiKey)}`)).data;
+  } catch (e) {
+    if (e instanceof ZoteroError && (e.status === 403 || e.status === 404)) {
+      throw new ZoteroError("Zotero does not recognise this key. Copy it again from zotero.org, or create a new one.", 403);
+    }
+    throw e;
+  }
+  const libraries: Library[] = [];
+  const access = info.access ?? {};
+  if (access.user?.library) {
+    libraries.push({ type: "user", id: String(info.userID), name: "My Library", write: access.user.write === true });
+  }
+  const groupAccess = access.groups ?? {};
+  if (Object.keys(groupAccess).length > 0) {
+    const groups: { id: number; data: { name: string } }[] = [];
+    for (let start = 0; start < 1000; start += 100) {
+      const page = await anon.get<{ id: number; data: { name: string } }[]>(
+        `/users/${info.userID}/groups?limit=100&start=${start}`
+      );
+      groups.push(...page.data);
+      if (page.data.length < 100) break;
+    }
+    for (const g of groups) {
+      const a = groupAccess[String(g.id)] ?? groupAccess.all;
+      if (!a?.library) continue;
+      libraries.push({ type: "group", id: String(g.id), name: g.data.name, write: a.write === true });
+    }
+  }
+  return { username: info.username ?? null, libraries };
+}
+
+// ----------------------------------------------------------------
+// Collections and items
+// ----------------------------------------------------------------
+
+async function allPages<T>(z: ZClient, path: string, max = 10000): Promise<T[]> {
+  const out: T[] = [];
+  const sep = path.includes("?") ? "&" : "?";
+  for (let start = 0; start < max; start += 100) {
+    const page = await z.get<T[]>(`/${z.prefix}${path}${sep}limit=100&start=${start}`);
+    out.push(...page.data);
+    if (page.data.length < 100 || (page.total !== null && out.length >= page.total)) break;
+  }
+  return out;
+}
+
+export async function listCollections(z: ZClient) {
+  return collectionPaths(await rawCollections(z));
+}
+
+export async function rawCollections(z: ZClient) {
+  return allPages<ZoteroCollection>(z, "/collections");
+}
+
+/** Top-level items of a collection (child notes and PDFs excluded). */
+export async function collectionItems(z: ZClient, collectionKey: string): Promise<ZoteroItem[]> {
+  return allPages<ZoteroItem>(z, `/collections/${encodeURIComponent(collectionKey)}/items/top?format=json`);
+}
+
+/** Items by key, 50 per request (the API limit for itemKey lists). */
+export async function itemsByKey(z: ZClient, keys: string[]): Promise<ZoteroItem[]> {
+  const out: ZoteroItem[] = [];
+  for (let i = 0; i < keys.length; i += 50) {
+    const chunk = keys.slice(i, i + 50);
+    const page = await z.get<ZoteroItem[]>(
+      `/${z.prefix}/items?format=json&limit=50&itemKey=${chunk.map(encodeURIComponent).join(",")}`
+    );
+    out.push(...page.data);
+  }
+  return out;
+}
+
+export type WriteResult = {
+  successful?: Record<string, { key: string } | string>;
+  success?: Record<string, string>;
+  unchanged?: Record<string, string>;
+  failed?: Record<string, { key?: string; code?: number; message?: string }>;
+};
+
+/** Index -> new key from a multi-object write response. */
+export function writtenKeys(r: WriteResult): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const [i, v] of Object.entries(r.successful ?? {})) {
+    out.set(Number(i), typeof v === "string" ? v : v.key);
+  }
+  for (const [i, v] of Object.entries(r.success ?? {})) {
+    if (!out.has(Number(i))) out.set(Number(i), v);
+  }
+  for (const [i, v] of Object.entries(r.unchanged ?? {})) {
+    if (!out.has(Number(i))) out.set(Number(i), v);
+  }
+  return out;
+}
+
+export function failures(r: WriteResult): string[] {
+  return Object.values(r.failed ?? {}).map((f) => f.message ?? `code ${f.code ?? "?"}`);
+}
+
+/** Create up to 50 items per request. Returns keys by input index. */
+export async function createItems(
+  z: ZClient,
+  items: ZoteroItemData[]
+): Promise<{ keys: Map<number, string>; errors: string[] }> {
+  const keys = new Map<number, string>();
+  const errors: string[] = [];
+  for (let i = 0; i < items.length; i += 50) {
+    const r = await z.post<WriteResult>(`/${z.prefix}/items`, items.slice(i, i + 50), { writeToken: true });
+    for (const [j, k] of writtenKeys(r)) keys.set(i + j, k);
+    errors.push(...failures(r));
+  }
+  return { keys, errors };
+}
+
+/** Update existing items (PATCH semantics); each needs key and version. */
+export async function updateItems(z: ZClient, items: ZoteroItemData[]): Promise<string[]> {
+  const errors: string[] = [];
+  for (let i = 0; i < items.length; i += 50) {
+    const r = await z.post<WriteResult>(`/${z.prefix}/items`, items.slice(i, i + 50));
+    errors.push(...failures(r));
+  }
+  return errors;
+}
+
+export async function createCollection(z: ZClient, name: string): Promise<string> {
+  const r = await z.post<WriteResult>(`/${z.prefix}/collections`, [{ name }], { writeToken: true });
+  const key = writtenKeys(r).get(0);
+  if (!key) throw new ZoteroError(failures(r).join(" ") || "Zotero did not create the collection.", 500);
+  return key;
+}

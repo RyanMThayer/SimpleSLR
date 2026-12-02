@@ -9,6 +9,7 @@ import { aiEnabled } from "@/lib/projectSettings";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
 import OpenAccessCard from "@/components/project/OpenAccessCard";
 import OpenProjectCard from "@/components/project/OpenProjectCard";
+import ZoteroCard from "@/components/project/ZoteroCard";
 import { noAutofill } from "@/lib/ui";
 
 export default function SettingsClient({
@@ -278,6 +279,8 @@ export default function SettingsClient({
       <TeamCard projectId={project.id} userId={userId} />
 
       <OpenProjectCard project={project} userId={userId} />
+
+      <ZoteroCard projectId={project.id} userId={userId} />
 
       <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { parseRis } from "@/lib/ris";
 import { parseBibtex } from "@/lib/bibtex";
@@ -12,6 +12,8 @@ import {
   sharesAuthor,
 } from "@/lib/normalize";
 import type { ParsedRef } from "@/lib/types";
+import { zApi } from "@/lib/zotero/clientApi";
+import type { ZoteroRef } from "@/lib/zotero/map";
 
 const FIELD_LABELS: { key: keyof ColumnMapping; label: string }[] = [
   { key: "title", label: "Title (required)" },
@@ -50,6 +52,66 @@ export default function ImportClient({
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // Zotero as a source (migration 0032), offered once the review is
+  // connected in Project settings.
+  const [zoteroOn, setZoteroOn] = useState(false);
+  const [source, setSource] = useState<"file" | "zotero">("file");
+  const [collections, setCollections] = useState<{ key: string; path: string; numItems: number | null }[] | null>(null);
+  const [collectionKey, setCollectionKey] = useState("");
+  const [zoteroKeys, setZoteroKeys] = useState<string[] | null>(null);
+  const [loadingZotero, setLoadingZotero] = useState(false);
+
+  useEffect(() => {
+    // Fetch-on-mount; a database without 0032 just never offers Zotero.
+    createClient()
+      .from("zotero_links")
+      .select("project_id")
+      .eq("project_id", projectId)
+      .maybeSingle()
+      .then(({ data }) => setZoteroOn(Boolean(data)));
+  }, [projectId]);
+
+  async function chooseSource(next: "file" | "zotero") {
+    reset();
+    setFileName(null);
+    setSource(next);
+    if (next === "zotero" && collections === null) {
+      setLoadingZotero(true);
+      const r = await zApi<{ collections?: { key: string; path: string; numItems: number | null }[] }>(
+        "collections",
+        projectId
+      );
+      setLoadingZotero(false);
+      if (r.error) {
+        setError(r.error);
+        return;
+      }
+      setCollections(r.collections ?? []);
+      if (!r.collections?.length) setError("This Zotero library has no collections yet. Create one in Zotero and put the search results in it.");
+    }
+  }
+
+  async function loadZotero() {
+    const col = collections?.find((c) => c.key === collectionKey);
+    if (!col) return;
+    reset();
+    setLoadingZotero(true);
+    const r = await zApi<{ refs?: ZoteroRef[]; skipped?: number }>("items", projectId, { collectionKey: col.key });
+    setLoadingZotero(false);
+    if (r.error) {
+      setError(r.error);
+      return;
+    }
+    const zrefs = r.refs ?? [];
+    if (zrefs.length === 0) {
+      setError("No references found in this collection (notes and attachments are skipped).");
+      return;
+    }
+    setFileName(`Zotero: ${col.path}`);
+    if (!sourceLabel) setSourceLabel(sourceLabelDefault || col.path);
+    setRefs(zrefs.map((z) => ({ title: z.title, authors: z.authors, year: z.year, venue: z.venue, abstract: z.abstract, doi: z.doi, url: z.url })));
+    setZoteroKeys(zrefs.map((z) => z.zoteroKey));
+  }
 
   function reset() {
     setRefs(null);
@@ -59,6 +121,7 @@ export default function ImportClient({
     setError(null);
     setResult(null);
     setProgress(null);
+    setZoteroKeys(null);
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -250,15 +313,30 @@ export default function ImportClient({
       };
     });
 
+    const keys = zoteroKeys && zoteroKeys.length === rows.length ? zoteroKeys : null;
     for (let i = 0; i < rows.length; i += 200) {
       setProgress(`Importing ${Math.min(i + 200, rows.length)} / ${rows.length}...`);
-      const { error: insErr } = await supabase
+      const { data: inserted, error: insErr } = await supabase
         .from("records")
-        .insert(rows.slice(i, i + 200));
+        .insert(rows.slice(i, i + 200))
+        .select("id");
       if (insErr) {
         setError(`Import stopped at row ${i}: ${insErr.message}`);
         setImporting(false);
         return;
+      }
+      // Remember each record's Zotero item, so sending included studies
+      // back adds the existing item instead of creating a copy.
+      if (keys && inserted && inserted.length === Math.min(200, rows.length - i)) {
+        await supabase.from("zotero_items").upsert(
+          inserted.map((r, j) => ({
+            project_id: projectId,
+            record_id: r.id,
+            item_key: keys[i + j],
+            origin: "imported",
+          })),
+          { onConflict: "project_id,record_id" }
+        );
       }
     }
 
@@ -285,8 +363,25 @@ export default function ImportClient({
   const withAbstract = refs?.filter((r) => r.abstract).length ?? 0;
   const withDoi = refs?.filter((r) => r.doi).length ?? 0;
 
+  const toggleCls = (on: boolean) =>
+    `rounded-md border px-3 py-1.5 text-sm transition-colors ${
+      on
+        ? "border-teal-700 bg-teal-700 text-white dark:border-teal-400 dark:bg-teal-400 dark:text-teal-950"
+        : "border-zinc-300 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+    }`;
+
   return (
     <div className="flex flex-col gap-3">
+      {zoteroOn && (
+        <div className="flex items-center gap-2" role="group" aria-label="Import from">
+          <button type="button" onClick={() => chooseSource("file")} className={toggleCls(source === "file")}>
+            From a file
+          </button>
+          <button type="button" onClick={() => chooseSource("zotero")} className={toggleCls(source === "zotero")}>
+            From Zotero
+          </button>
+        </div>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="flex flex-1 flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
           Source label (used in PRISMA counts)
@@ -297,6 +392,35 @@ export default function ImportClient({
             onChange={(e) => setSourceLabel(e.target.value)}
           />
         </label>
+        {source === "zotero" ? (
+          <div className="flex flex-1 items-end gap-2">
+            <label className="flex flex-1 flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              Zotero collection
+              <select
+                className="h-10 rounded-lg border border-zinc-300 bg-white px-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
+                value={collectionKey}
+                onChange={(e) => setCollectionKey(e.target.value)}
+                disabled={loadingZotero || !collections?.length}
+              >
+                <option value="">{collections === null ? "Loading collections..." : "Choose a collection"}</option>
+                {(collections ?? []).map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.path}
+                    {c.numItems !== null ? ` (${c.numItems})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={loadZotero}
+              disabled={loadingZotero || !collectionKey}
+              className="h-10 rounded-md border border-zinc-300 px-4 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              {loadingZotero ? "Loading..." : "Load"}
+            </button>
+          </div>
+        ) : (
         <label className="flex flex-1 flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
           File (.ris, .bib, .csv, .txt)
           <input
@@ -306,6 +430,7 @@ export default function ImportClient({
             className="text-sm text-zinc-600 file:mr-3 file:rounded-md file:border-0 file:bg-zinc-900 file:px-4 file:py-2 file:text-sm file:font-medium file:text-zinc-50 dark:text-zinc-400 dark:file:bg-zinc-50 dark:file:text-zinc-900"
           />
         </label>
+        )}
       </div>
 
       {csvHeader && mapping && (

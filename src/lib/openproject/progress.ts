@@ -17,23 +17,19 @@ async function all<T>(
   return out;
 }
 
+type ScreeningProject = {
+  id: string;
+  required_opinions_ta?: number | null;
+  required_opinions_ft?: number | null;
+};
+
 /**
- * The counts behind each stage's progress, using the same team
- * outcome rules as the screening room (quotas and resolutions).
+ * Title/abstract and full-text outcomes for every active record, using
+ * the same team rules as the screening room (quotas and resolutions).
  */
-export async function gatherCounts(
-  supabase: SupabaseClient,
-  project: {
-    id: string;
-    required_opinions_ta?: number | null;
-    required_opinions_ft?: number | null;
-  }
-): Promise<ReviewCounts> {
+async function screeningTally(supabase: SupabaseClient, project: ScreeningProject) {
   const pid = project.id;
-  const [dbs, records, decisions, resMap] = await Promise.all([
-    all<{ enabled: boolean; searched_on: string | null; raw_hit_count: number | null }>((a, b) =>
-      supabase.from("project_databases").select("enabled, searched_on, raw_hit_count").eq("project_id", pid).range(a, b)
-    ),
+  const [records, decisions, resMap] = await Promise.all([
     all<{ id: string; retrieval_status: string | null }>((a, b) =>
       supabase.from("records").select("id, retrieval_status").eq("project_id", pid).eq("status", "active").range(a, b)
     ),
@@ -43,7 +39,6 @@ export async function gatherCounts(
     fetchResolutions(supabase, pid),
   ]);
 
-  const enabled = dbs.filter((d) => d.enabled);
   const ta = new Map<string, { decision: string }[]>();
   const ft = new Map<string, { decision: string }[]>();
   for (const d of decisions) {
@@ -76,6 +71,31 @@ export async function gatherCounts(
     if (f === "included" || f === "excluded") ftSettled++;
     if (f === "included") includedIds.push(r.id);
   }
+  return { activeRecords: records.length, taSettled, taConflicts, ftEligible, ftSettled, ftNotRetrieved, includedIds };
+}
+
+/** Ids of the studies the team included after full-text screening. */
+export async function includedRecordIds(supabase: SupabaseClient, project: ScreeningProject): Promise<string[]> {
+  return (await screeningTally(supabase, project)).includedIds;
+}
+
+/**
+ * The counts behind each stage's progress, using the same team
+ * outcome rules as the screening room (quotas and resolutions).
+ */
+export async function gatherCounts(
+  supabase: SupabaseClient,
+  project: ScreeningProject
+): Promise<ReviewCounts> {
+  const pid = project.id;
+  const [dbs, tally] = await Promise.all([
+    all<{ enabled: boolean; searched_on: string | null; raw_hit_count: number | null }>((a, b) =>
+      supabase.from("project_databases").select("enabled, searched_on, raw_hit_count").eq("project_id", pid).range(a, b)
+    ),
+    screeningTally(supabase, project),
+  ]);
+  const enabled = dbs.filter((d) => d.enabled);
+  const { includedIds, taSettled, taConflicts, ftEligible, ftSettled, ftNotRetrieved } = tally;
   const included = new Set(includedIds);
 
   // Appraisal: an included study is appraised once every question has
@@ -102,7 +122,7 @@ export async function gatherCounts(
   return {
     databasesEnabled: enabled.length,
     databasesSearched: enabled.filter((d) => d.searched_on !== null || d.raw_hit_count !== null).length,
-    activeRecords: records.length,
+    activeRecords: tally.activeRecords,
     taSettled,
     taConflicts,
     ftEligible,
