@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import FulltextAiWarning, { type WarnPaper } from "@/components/project/FulltextAiWarning";
 import {
@@ -9,6 +9,7 @@ import {
   needsAck,
   type AiClearance,
 } from "@/lib/openAccess";
+import { checkOpenAccess } from "@/lib/openAccessClient";
 
 type Row = {
   id: string;
@@ -123,24 +124,13 @@ export default function OpenAccessCard({
     setBusy(true);
     setErr(null);
     setMsg("Checking open access status with OpenAlex...");
-    const since = new Date().toISOString();
-    let total = 0;
     try {
-      for (let guard = 0; guard < 100; guard++) {
-        const res = await fetch("/api/open-access", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ projectId, refresh, since: refresh ? since : undefined }),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data || data.error) {
-          throw new Error(data?.error ?? `The server responded ${res.status}.`);
-        }
-        total += data.checked;
-        setMsg(`Checked ${total} record(s)${data.remaining ? `, ${data.remaining} to go` : ""}...`);
-        if (!data.remaining || data.checked === 0) break;
-      }
-      setMsg(`Checked ${total} record(s).`);
+      const total = await checkOpenAccess(projectId, {
+        refresh,
+        onProgress: (n, left) =>
+          setMsg(`Checked ${n} record(s)${left ? `, ${left} to go` : ""}...`),
+      });
+      setMsg(total > 0 ? `Checked ${total} record(s).` : null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       setMsg(null);
@@ -149,6 +139,20 @@ export default function OpenAccessCard({
     setBusy(false);
   }
 
+  // The check is automatic: whenever this card finds records that have
+  // not been looked up yet (new imports, snowballing, AI just turned
+  // on), it checks them straight away. Once per mount, so a failure
+  // (OpenAlex down, migration missing) does not loop.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (autoRan.current || rows === null || err) return;
+    if (!rows.some((r) => !r.oa_checked_at)) return;
+    autoRan.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void check(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, err]);
+
   return (
     <div className="mb-6 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
       <div>
@@ -156,11 +160,13 @@ export default function OpenAccessCard({
           Open access and AI
         </h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-300">
-          Each paper&apos;s open access status is looked up by DOI in OpenAlex
-          (which uses Unpaywall&apos;s data) and cached. The AI pass asks before
-          sending the full text of any paper whose publisher version is not
-          openly licensed. Titles and abstracts sent by the AI prescreen are
-          not checked paper by paper.
+          Open access status is checked automatically for every paper, by
+          DOI in OpenAlex (which uses Unpaywall&apos;s data), and cached. This
+          check cannot be turned off: the AI pass never sends the full text
+          of a paper whose publisher version is not openly licensed until a
+          reviewer has looked at the warning and chosen to proceed. Titles
+          and abstracts sent by the AI prescreen are not checked paper by
+          paper, since indexing services already share them openly.
         </p>
       </div>
 
@@ -182,14 +188,15 @@ export default function OpenAccessCard({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={busy || rows === null}
-          onClick={() => check(false)}
-          className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
-        >
-          {unchecked > 0 ? `Check ${unchecked} unchecked record(s)` : "All records checked"}
-        </button>
+        <span className="text-sm text-zinc-600 dark:text-zinc-300">
+          {rows === null
+            ? "Loading..."
+            : busy
+              ? "Checking..."
+              : unchecked > 0
+                ? `${unchecked} record(s) not checked yet`
+                : "All records checked"}
+        </span>
         <button
           type="button"
           disabled={busy || !rows?.length}

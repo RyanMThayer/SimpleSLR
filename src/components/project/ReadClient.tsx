@@ -50,6 +50,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { aiEnabled } from "@/lib/projectSettings";
 import FulltextAiWarning, { type WarnPaper } from "@/components/project/FulltextAiWarning";
 import { CLEARANCE_LABEL, aiClearance, licenseLabel } from "@/lib/openAccess";
+import { checkOpenAccess } from "@/lib/openAccessClient";
 
 /**
  * The reading room: Webster and Watson concept coding done directly in
@@ -611,6 +612,43 @@ export default function ReadClient({
   const [newConcept, setNewConcept] = useState("");
 
   const current = papers && papers.length > 0 ? papers[Math.min(recIdx, papers.length - 1)] : null;
+
+  // Open access status is checked automatically: when the reading list
+  // has PDFs that were never looked up, check the project's unchecked
+  // records in the background and merge the results in, so the status
+  // shows before anyone runs the AI pass. Once per visit; the AI pass
+  // still checks any paper it finds unchecked on the server.
+  const oaAutoRan = useRef(false);
+  useEffect(() => {
+    if (oaAutoRan.current || !papers || !aiEnabled(project)) return;
+    const unchecked = papers.filter(
+      (r) => r.fulltext_path && "oa_checked_at" in r && !r.oa_checked_at
+    );
+    if (unchecked.length === 0) return;
+    oaAutoRan.current = true;
+    void (async () => {
+      try {
+        await checkOpenAccess(project.id);
+        const supabase = createClient();
+        const fresh = new Map<string, Partial<RecordRow>>();
+        const ids = unchecked.map((r) => r.id);
+        for (let i = 0; i < ids.length; i += 100) {
+          const { data } = await supabase
+            .from("records")
+            .select("id, oa_is_oa, oa_status, oa_license, oa_url, oa_checked_at")
+            .in("id", ids.slice(i, i + 100));
+          for (const d of (data ?? []) as (Partial<RecordRow> & { id: string })[]) {
+            fresh.set(d.id, d);
+          }
+        }
+        setPapers((rs) =>
+          (rs ?? []).map((r) => (fresh.has(r.id) ? { ...r, ...fresh.get(r.id) } : r))
+        );
+      } catch {
+        // Not fatal: the AI pass checks the paper itself before sending.
+      }
+    })();
+  }, [papers, project]);
 
   // ------------------------------------------------------------------
   // Data loading
@@ -1970,7 +2008,7 @@ export default function ReadClient({
               {current?.fulltext_path && current.oa_checked_at && (
                 <p
                   className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400"
-                  title="Open access status from OpenAlex, by DOI. Papers without an open license ask before their full text is sent."
+                  title="Open access status from OpenAlex, by DOI, checked automatically. Papers without an open license ask before their full text is sent."
                 >
                   Open access: {CLEARANCE_LABEL[aiClearance(current)]}
                   {licenseLabel(current.oa_license)
