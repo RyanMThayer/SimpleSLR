@@ -652,7 +652,7 @@ export default function SnowballClient({
     if (missingAbs.length > 0) {
       try {
         setProgress("Fetching missing abstracts for the imported records...");
-        const { updates } = await findMissingAbstracts(newActive, setProgress);
+        const { updates, notes: absNotes } = await findMissingAbstracts(newActive, setProgress);
         for (let i = 0; i < updates.length; i += 20) {
           await Promise.all(
             updates
@@ -665,7 +665,7 @@ export default function SnowballClient({
               )
           );
         }
-        absNote = ` Abstracts: filled ${updates.length} of ${missingAbs.length} missing automatically.`;
+        absNote = ` Abstracts: filled ${updates.length} of ${missingAbs.length} missing automatically.${absNotes.length ? ` ${absNotes.join(" ")}` : ""}`;
       } catch {
         absNote = "";
       }
@@ -873,7 +873,7 @@ export default function SnowballClient({
     if (missingAbs.length > 0) {
       try {
         setProgress("Fetching missing abstracts for the imported records...");
-        const { updates } = await findMissingAbstracts(newActive, setProgress);
+        const { updates, notes: absNotes } = await findMissingAbstracts(newActive, setProgress);
         for (let i = 0; i < updates.length; i += 20) {
           await Promise.all(
             updates
@@ -886,7 +886,7 @@ export default function SnowballClient({
               )
           );
         }
-        absNote = ` Abstracts: filled ${updates.length} of ${missingAbs.length} missing automatically; the rest can be pasted during screening.`;
+        absNote = ` Abstracts: filled ${updates.length} of ${missingAbs.length} missing automatically; the rest can be pasted during screening, or try Find missing abstracts on the Records page again later.${absNotes.length ? ` ${absNotes.join(" ")}` : ""}`;
       } catch {
         absNote =
           " Abstract lookup could not run; use Find missing abstracts on the Records page later.";

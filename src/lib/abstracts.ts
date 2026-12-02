@@ -1,5 +1,11 @@
 import { normalizeDoi } from "./normalize";
-import { oa, reconstructAbstract, resolveWork, type OaWork } from "./openalex";
+import {
+  isOpenAlexBusy,
+  oa,
+  reconstructAbstract,
+  resolveWork,
+  type OaWork,
+} from "./openalex";
 import type { RecordRow } from "./types";
 
 /**
@@ -104,6 +110,66 @@ export function openaireAbstract(body: unknown): string | null {
   return null;
 }
 
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(parseInt(n, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * The abstract from a publisher landing page's HTML: Highwire/Dublin
+ * Core/Open Graph meta tags, JSON-LD, or IEEE's embedded metadata.
+ * Returns the longest candidate that reads as a full abstract;
+ * truncated teasers ("...") are ignored.
+ */
+export function landingPageAbstract(html: string): string | null {
+  const candidates: string[] = [];
+  const metaRe = /<meta\s+[^>]*>/gi;
+  const wanted =
+    /^(citation_abstract|dc\.description|dcterms\.abstract|dcterms\.description|og:description|twitter:description|description)$/i;
+  for (const tag of html.match(metaRe) ?? []) {
+    const name = /(?:name|property)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (!name || !wanted.test(name.trim())) continue;
+    const content =
+      /content\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? /content\s*=\s*'([^']*)'/i.exec(tag)?.[1];
+    if (content) candidates.push(content);
+  }
+  for (const m of html.matchAll(
+    /<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi
+  )) {
+    for (const k of m[1].matchAll(/"(?:abstract|description)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+      try {
+        candidates.push(JSON.parse(`"${k[1]}"`));
+      } catch {
+        /* skip */
+      }
+    }
+  }
+  // IEEE Xplore: xplGlobal.document.metadata = {..."abstract":"..."}
+  const ieee = /"abstract"\s*:\s*"((?:[^"\\]|\\.){120,})"/.exec(html);
+  if (ieee) {
+    try {
+      candidates.push(JSON.parse(`"${ieee[1]}"`));
+    } catch {
+      /* skip */
+    }
+  }
+  let best: string | null = null;
+  for (const c of candidates) {
+    const text = jatsToText(decodeEntities(c)).replace(/^abstract[\s.:—–-]+/i, "");
+    if (/(\.\.\.|…)$/.test(text)) continue;
+    if (!plausibleAbstract(text)) continue;
+    if (!best || text.length > best.length) best = text;
+  }
+  return best;
+}
+
 /**
  * Pull the abstract out of a paper's first pages of extracted text.
  * Conservative: requires an explicit "Abstract" marker and returns null
@@ -177,40 +243,60 @@ export async function findMissingAbstracts(
     }
   };
 
-  // 1) OpenAlex, batched by DOI.
+  // 1) OpenAlex, batched by DOI. A batch that fails is tried again in
+  // smaller pieces, since OpenAlex can refuse wide OR filters.
   const dois = [...byDoi.keys()];
+  const oaBatch = async (chunk: string[]) => {
+    const res = await oa<{ results: OaWork[] }>(
+      `works?filter=doi:${chunk.join("|")}&per-page=50&select=doi,abstract_inverted_index`
+    );
+    for (const w of res.results ?? []) {
+      const d = normalizeDoi(w.doi);
+      if (!d) continue;
+      const text = reconstructAbstract(w.abstract_inverted_index);
+      if (text && plausibleAbstract(text)) push(d, tidy(text), "OpenAlex");
+    }
+  };
+  let oaFailed = 0;
   for (let i = 0; i < dois.length; i += 40) {
     onProgress(
       `OpenAlex: checking DOIs ${Math.min(i + 40, dois.length)}/${dois.length}...`
     );
     const chunk = dois.slice(i, i + 40);
     try {
-      const res = await oa<{ results: OaWork[] }>(
-        `works?filter=doi:${chunk.join("|")}&per-page=50&select=doi,abstract_inverted_index`
-      );
-      for (const w of res.results ?? []) {
-        const d = normalizeDoi(w.doi);
-        if (!d) continue;
-        const text = reconstructAbstract(w.abstract_inverted_index);
-        if (text && plausibleAbstract(text)) push(d, tidy(text), "OpenAlex");
+      await oaBatch(chunk);
+    } catch (e) {
+      if (isOpenAlexBusy(e) && e.until) {
+        oaFailed += dois.length - i;
+        break;
       }
-    } catch {
-      notes.push("An OpenAlex batch failed; some DOIs were skipped there.");
+      for (let j = 0; j < chunk.length; j += 10) {
+        try {
+          await oaBatch(chunk.slice(j, j + 10));
+        } catch {
+          oaFailed += chunk.slice(j, j + 10).length;
+        }
+      }
     }
   }
+  if (oaFailed > 0) {
+    notes.push(`OpenAlex could not be asked about ${oaFailed} DOI(s) this time.`);
+  }
 
-  // 2) Semantic Scholar, batched, for what OpenAlex lacked.
+  // 2) Semantic Scholar, batched, for what OpenAlex lacked. The server
+  // retries its rate limits; a failed batch is skipped, not the rest.
   const forS2 = dois.filter((d) =>
     (byDoi.get(d) ?? []).some((r) => !found.has(r.id))
   );
-  for (let i = 0; i < forS2.length; i += 400) {
-    const chunk = forS2.slice(i, i + 400);
+  let s2Failures = 0;
+  for (let i = 0; i < forS2.length; i += 100) {
+    const chunk = forS2.slice(i, i + 100);
     onProgress(
-      `Semantic Scholar: checking DOIs ${Math.min(i + 400, forS2.length)}/${forS2.length}...`
+      `Semantic Scholar: checking DOIs ${Math.min(i + 100, forS2.length)}/${forS2.length}...`
     );
     try {
       const res = await fetch("/api/abstracts", {
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(40000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: chunk }),
@@ -226,23 +312,23 @@ export async function findMissingAbstracts(
           push(chunk[j], tidy(abs), "Semantic Scholar");
         }
       });
-    } catch (e) {
-      notes.push(
-        `Semantic Scholar was unavailable (${
-          e instanceof Error ? e.message : "error"
-        }); continuing with Crossref.`
-      );
-      break;
+    } catch {
+      if (++s2Failures >= 2) {
+        notes.push("Semantic Scholar was busy, so part of it was skipped this time.");
+        break;
+      }
     }
   }
 
   // 3) Per-DOI fallbacks for the remainder: Crossref (publisher
-  // deposits), Europe PMC (life and social science mirrors), and
-  // OpenAIRE (European repository aggregation).
+  // deposits), OpenAIRE (European repository aggregation), Europe PMC
+  // (life and social science mirrors), and last the publisher's own
+  // landing page, whose meta tags usually carry the abstract.
   const PER_DOI_SOURCES = [
     { src: "crossref", label: "Crossref" },
-    { src: "europepmc", label: "Europe PMC" },
     { src: "openaire", label: "OpenAIRE" },
+    { src: "europepmc", label: "Europe PMC" },
+    { src: "landing", label: "Publisher page" },
   ];
   for (const { src, label } of PER_DOI_SOURCES) {
     const todo = dois.filter((d) =>
