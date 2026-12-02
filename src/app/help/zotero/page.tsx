@@ -39,26 +39,67 @@ export default function ZoteroHelpPage() {
             <b>Next: choose library</b>, pick <i>My Library</i> or your group, and click <b>Connect</b>.
           </li>
         </ol>
-        <p>That&apos;s it. Only a project owner needs to do this; the whole team can then use it.</p>
+        <p>
+          That&apos;s it. Only a project owner needs to do this; the whole team can then use it. Then import a
+          collection in Discovery (see below).
+        </p>
       </LegalSection>
 
-      <LegalSection heading="What it does">
+      <LegalSection heading="From Zotero to SimpleSLR">
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Import from a collection.</b> On the Discovery page, click <i>Import into</i> on a database, choose{" "}
-            <i>From Zotero</i>, pick a collection and click <b>Load</b>. Records go through the same duplicate
-            check as file imports and count toward that database in the PRISMA diagram.
+            <b>Import a collection.</b> On the Discovery page, click <i>Import into</i> on a database, choose{" "}
+            <i>From Zotero</i>, pick a collection and click <b>Load</b>, then <b>Import</b>. Records go through the
+            same duplicate check as file imports and count toward that database in the PRISMA diagram.
           </li>
           <li>
-            <b>Send included studies.</b> In <i>Project settings &gt; Zotero</i>, click{" "}
-            <b>Send included studies to Zotero</b>. SimpleSLR fills a collection called{" "}
-            <code className={code}>SimpleSLR – Included</code> with every study included after full-text
-            screening, ready to cite from Word or LibreOffice. Studies imported from Zotero are reused, not
-            copied; new ones are created as items tagged <code className={code}>SimpleSLR</code>.
+            <b>Keep it in sync.</b> Leave <i>Keep this collection in sync</i> ticked and items your team adds to
+            that collection later are imported automatically, as their own dated import for that database.
           </li>
           <li>
-            <b>Send again any time.</b> The collection is brought up to date: newly included studies are added,
-            and studies no longer included are taken out of the collection (they stay in your library).
+            <b>PDFs.</b> PDFs stored in Zotero are copied into the reading room for every study that passes title
+            and abstract screening, so nobody uploads them twice. Only files stored in Zotero (or a group&apos;s
+            Zotero storage) can be copied; linked files on someone&apos;s own computer cannot.
+          </li>
+          <li>
+            <b>Tags and notes.</b> Each record shows its Zotero tags and notes in the screening room and the
+            reading room, read only.
+          </li>
+          <li>
+            This runs by itself every few minutes while someone has the review open. To run it now, click{" "}
+            <b>Get updates from Zotero now</b> in <i>Project settings &gt; Zotero</i>.
+          </li>
+        </ul>
+      </LegalSection>
+
+      <LegalSection heading="From SimpleSLR to Zotero">
+        <p>
+          In <i>Project settings &gt; Zotero</i>, click <b>Send to Zotero</b>. Nothing is written to Zotero until
+          someone clicks it.
+        </p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection with three subcollections:{" "}
+            <i>Included</i>, <i>Excluded at title and abstract</i> and <i>Excluded at full text</i>. Each linked
+            item sits in the one that matches the team&apos;s settled decision, ready to cite from Word or
+            LibreOffice.
+          </li>
+          <li>
+            <b>Tags.</b> Decisions (<code className={code}>SLR: included</code>,{" "}
+            <code className={code}>SLR: excluded at full text</code>, <code className={code}>SLR: conflict</code>
+            ...), the exclusion reason (<code className={code}>SLR reason: ...</code>) and concept codes (
+            <code className={code}>SLR concept: ...</code>), so you can filter by them in Zotero.
+          </li>
+          <li>
+            <b>A note</b> on each coded study with its concept codes and the excerpts quoted in the reading room.
+          </li>
+          <li>
+            Included studies that are not in Zotero yet are created there, tagged{" "}
+            <code className={code}>SimpleSLR</code>. Studies imported from Zotero are reused, never copied.
+          </li>
+          <li>
+            SimpleSLR only changes tags that start with &ldquo;SLR&rdquo;, its own collections and its own note.
+            Your other tags, notes, collections and files are never touched, and nothing is deleted.
           </li>
         </ul>
       </LegalSection>

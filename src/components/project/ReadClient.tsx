@@ -1,5 +1,6 @@
 "use client";
 
+import ZoteroPanel from "@/components/project/ZoteroPanel";
 import {
   useCallback,
   useEffect,
@@ -1912,6 +1913,7 @@ export default function ReadClient({
                   {[current.authors, current.year].filter(Boolean).join(" · ")}
                 </p>
               )}
+              {current && <ZoteroPanel projectId={project.id} recordId={current.id} />}
             </div>
 
             {/* ---------------- AI pass ---------------- */}

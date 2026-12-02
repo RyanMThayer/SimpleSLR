@@ -1,5 +1,6 @@
 "use client";
 
+import ZoteroPanel from "@/components/project/ZoteroPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -2222,6 +2223,7 @@ export default function ScreenClient({
                       </div>
                     </div>
                   ))}
+                <ZoteroPanel projectId={project.id} recordId={current.id} />
                 {stage === "full_text" &&
                   (pdfUrl ? (
                     <iframe

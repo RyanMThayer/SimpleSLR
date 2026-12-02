@@ -33,14 +33,14 @@ async function screeningTally(supabase: SupabaseClient, project: ScreeningProjec
     all<{ id: string; retrieval_status: string | null }>((a, b) =>
       supabase.from("records").select("id, retrieval_status").eq("project_id", pid).eq("status", "active").range(a, b)
     ),
-    all<{ record_id: string; decision: string; stage: string }>((a, b) =>
-      supabase.from("screening_decisions").select("record_id, decision, stage").eq("project_id", pid).range(a, b)
+    all<{ record_id: string; decision: string; stage: string; reason_id: string | null }>((a, b) =>
+      supabase.from("screening_decisions").select("record_id, decision, stage, reason_id").eq("project_id", pid).range(a, b)
     ),
     fetchResolutions(supabase, pid),
   ]);
 
-  const ta = new Map<string, { decision: string }[]>();
-  const ft = new Map<string, { decision: string }[]>();
+  const ta = new Map<string, { decision: string; reason_id: string | null }[]>();
+  const ft = new Map<string, { decision: string; reason_id: string | null }[]>();
   for (const d of decisions) {
     const map = d.stage === "full_text" ? ft : d.stage === "title_abstract" ? ta : null;
     if (!map) continue;
@@ -57,21 +57,58 @@ async function screeningTally(supabase: SupabaseClient, project: ScreeningProjec
   let ftSettled = 0;
   let ftNotRetrieved = 0;
   const includedIds: string[] = [];
+  const states = new Map<string, RecordScreening>();
+  // The reason behind an exclusion: the settling resolution's, else
+  // the first reviewer's who gave one.
+  const reasonOf = (stage: "title_abstract" | "full_text", id: string) => {
+    const res = resMap.get(resKey(stage, id));
+    if (res) return res.reason_id ?? null;
+    const list = (stage === "full_text" ? ft : ta).get(id) ?? [];
+    return list.find((d) => d.decision === "exclude" && d.reason_id)?.reason_id ?? null;
+  };
   for (const r of records) {
     const t = settledOutcome(ta.get(r.id) ?? [], resMap.get(resKey("title_abstract", r.id)), taReq);
     if (t === "included" || t === "excluded") taSettled++;
     if (t === "conflict") taConflicts++;
-    if (t !== "included") continue;
+    if (t !== "included") {
+      states.set(r.id, {
+        outcome: t === "excluded" ? "excluded_ta" : t === "conflict" ? "conflict" : "undecided",
+        reasonId: t === "excluded" ? reasonOf("title_abstract", r.id) : null,
+        taIncluded: false,
+      });
+      continue;
+    }
     if (r.retrieval_status === "not_retrieved") {
       ftNotRetrieved++;
+      states.set(r.id, { outcome: "not_retrieved", reasonId: null, taIncluded: true });
       continue;
     }
     ftEligible++;
     const f = settledOutcome(ft.get(r.id) ?? [], resMap.get(resKey("full_text", r.id)), ftReq);
     if (f === "included" || f === "excluded") ftSettled++;
     if (f === "included") includedIds.push(r.id);
+    states.set(r.id, {
+      outcome: f === "included" ? "included" : f === "excluded" ? "excluded_ft" : f === "conflict" ? "conflict" : "awaiting_ft",
+      reasonId: f === "excluded" ? reasonOf("full_text", r.id) : null,
+      taIncluded: true,
+    });
   }
-  return { activeRecords: records.length, taSettled, taConflicts, ftEligible, ftSettled, ftNotRetrieved, includedIds };
+  return { activeRecords: records.length, taSettled, taConflicts, ftEligible, ftSettled, ftNotRetrieved, includedIds, states };
+}
+
+export type RecordScreening = {
+  outcome: "included" | "excluded_ta" | "excluded_ft" | "conflict" | "not_retrieved" | "awaiting_ft" | "undecided";
+  reasonId: string | null;
+  /** Passed title and abstract screening (so its full text matters). */
+  taIncluded: boolean;
+};
+
+/** Every active record's settled team outcome and exclusion reason. */
+export async function recordScreening(
+  supabase: SupabaseClient,
+  project: ScreeningProject
+): Promise<Map<string, RecordScreening>> {
+  return (await screeningTally(supabase, project)).states;
 }
 
 /** Ids of the studies the team included after full-text screening. */

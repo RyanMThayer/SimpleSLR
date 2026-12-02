@@ -4,7 +4,16 @@ import {
   collectionPaths,
   creatorsToAuthors,
   doiOf,
+  htmlToText,
+  isManagedTag,
   itemToRef,
+  managedTags,
+  mergeCollections,
+  mergeTags,
+  noteHtml,
+  stageCollectionOf,
+  stateHash,
+  summarizeChildren,
   recordToItem,
   yearOf,
 } from "./map";
@@ -38,6 +47,8 @@ describe("itemToRef", () => {
       doi: "10.1016/j.giq.2021.101",
       url: "https://example.org/x",
       zoteroKey: "ABCD1234",
+      zoteroTags: [],
+      numChildren: 1,
     });
   });
 
@@ -118,5 +129,69 @@ describe("helpers", () => {
       { key: "C1", path: "Thesis", numItems: null },
       { key: "C2", path: "Thesis / Scopus", numItems: 12 },
     ]);
+  });
+});
+
+describe("decision tags and collections", () => {
+  it("tags an exclusion with its reason and concepts", () => {
+    const st = { outcome: "excluded_ft" as const, reason: "Not eGovernment", concepts: ["Trust", "Trust"] };
+    expect(managedTags(st)).toEqual([
+      "SLR concept: Trust",
+      "SLR reason: Not eGovernment",
+      "SLR: excluded at full text",
+    ]);
+    expect(stageCollectionOf(st)).toBe("excluded_ft");
+    expect(managedTags({ outcome: "undecided", reason: null, concepts: [] })).toEqual([]);
+    expect(stageCollectionOf({ outcome: "conflict", reason: null, concepts: [] })).toBeNull();
+  });
+
+  it("only ever replaces SimpleSLR's own tags", () => {
+    expect(isManagedTag("SLR: included")).toBe(true);
+    expect(isManagedTag("SLR reason: x")).toBe(true);
+    expect(isManagedTag("SLR concept: x")).toBe(true);
+    expect(isManagedTag("SLR-review")).toBe(false);
+    expect(isManagedTag("eGov")).toBe(false);
+    expect(mergeTags(["eGov", "SLR: excluded at title and abstract"], ["SLR: included"])).toEqual([
+      { tag: "eGov" },
+      { tag: "SLR: included" },
+    ]);
+  });
+
+  it("moves an item between stage collections and keeps the others", () => {
+    expect(mergeCollections(["MINE", "INC"], ["INC", "EXTA", "EXFT"], "EXFT")).toEqual(["MINE", "EXFT"]);
+    expect(mergeCollections(["MINE", "INC"], ["INC", "EXTA", "EXFT"], null)).toEqual(["MINE"]);
+  });
+
+  it("writes an escaped note and fingerprints the state", () => {
+    const html = noteHtml({
+      codes: [{ concept: "Trust", unit: "citizen", note: "<b>key</b>" }],
+      excerpts: [{ concept: "Trust", quote: "Trust & use", page: 4 }],
+    });
+    expect(html).toContain("<h2>Trust</h2>");
+    expect(html).toContain("&lt;b&gt;key&lt;/b&gt;");
+    expect(html).toContain("Trust &amp; use (p. 4)");
+    expect(noteHtml({ codes: [], excerpts: [] })).toBeNull();
+    expect(stateHash(["a"], "C", null)).toBe(stateHash(["a"], "C", null));
+    expect(stateHash(["a"], "C", null)).not.toBe(stateHash(["a"], "D", null));
+  });
+});
+
+describe("children", () => {
+  it("finds the stored PDF and readable notes, skipping our own", () => {
+    const sum = summarizeChildren(
+      [
+        { key: "L1", version: 1, data: { itemType: "attachment", linkMode: "linked_file", contentType: "application/pdf" } },
+        { key: "P1", version: 1, data: { itemType: "attachment", linkMode: "imported_file", contentType: "application/pdf" } },
+        { key: "N1", version: 1, data: { itemType: "note", note: "<p>Good <b>method</b>&nbsp;section</p><p>2nd</p>" } },
+        { key: "OWN", version: 1, data: { itemType: "note", note: "<p>ours</p>" } },
+      ],
+      "OWN"
+    );
+    expect(sum.pdfKey).toBe("P1");
+    expect(sum.notes).toEqual([{ key: "N1", text: "Good method section\n2nd" }]);
+  });
+
+  it("turns note HTML into text without keeping markup", () => {
+    expect(htmlToText('<ul><li>a</li><li>b</li></ul><script>x</script>&lt;i&gt;')).toBe("• a\n• b\nx<i>");
   });
 });

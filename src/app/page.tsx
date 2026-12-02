@@ -36,7 +36,7 @@ const FEATURES = [
   },
   {
     title: "Works with Zotero",
-    body: "Import records from a Zotero collection, and send your included studies to a shared group library, ready to cite while you write.",
+    body: "Import Zotero collections and keep them in sync, read the PDFs, tags and notes your team already has in Zotero, and send decisions, codes and included studies back to a shared group library, ready to cite while you write.",
     href: "/help/zotero",
     cta: "See the setup guide",
   },

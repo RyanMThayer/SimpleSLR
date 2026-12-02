@@ -5,7 +5,16 @@ import type { ParsedRef } from "@/lib/types";
  * No network here, so it runs in tests and in the browser alike.
  */
 
+/** Name of the collection before stage subcollections existed (0032). */
 export const INCLUDED_COLLECTION_NAME = "SimpleSLR – Included";
+/** Parent collection holding one subcollection per screening outcome. */
+export const PARENT_COLLECTION_NAME = "SimpleSLR";
+export const STAGE_COLLECTIONS = {
+  included: "Included",
+  excluded_ta: "Excluded at title and abstract",
+  excluded_ft: "Excluded at full text",
+} as const;
+export type StageCollection = keyof typeof STAGE_COLLECTIONS;
 export const ZOTERO_TAG = "SimpleSLR";
 
 export type ZoteroCreator = {
@@ -33,18 +42,24 @@ export type ZoteroItemData = {
 export type ZoteroItem = {
   key: string;
   version: number;
-  meta?: { parsedDate?: string };
+  meta?: { parsedDate?: string; numChildren?: number };
   data: ZoteroItemData;
 };
 
 export type ZoteroCollection = {
   key: string;
+  version?: number;
   data: { key: string; name: string; parentCollection: string | false };
   meta?: { numItems?: number };
 };
 
 /** A parsed reference that remembers the Zotero item it came from. */
-export type ZoteroRef = ParsedRef & { zoteroKey: string };
+export type ZoteroRef = ParsedRef & {
+  zoteroKey: string;
+  zoteroTags: string[];
+  /** Child notes and attachments; 0 means nothing more to read. */
+  numChildren: number;
+};
 
 /** Item types that are not references (child notes, files, annotations). */
 const NOT_REFERENCES = new Set(["note", "attachment", "annotation"]);
@@ -128,7 +143,168 @@ export function itemToRef(item: ZoteroItem): ZoteroRef | null {
     doi: doiOf(item.data),
     url: str(item.data.url),
     zoteroKey: item.key,
+    zoteroTags: tagsOf(item.data),
+    numChildren: item.meta?.numChildren ?? 1,
   };
+}
+
+/** The reference alone, without the Zotero bookkeeping. */
+export function plainRef(z: ZoteroRef): ParsedRef {
+  return { title: z.title, authors: z.authors, year: z.year, venue: z.venue, abstract: z.abstract, doi: z.doi, url: z.url };
+}
+
+/** Plain tag names of an item. */
+export function tagsOf(data: ZoteroItemData): string[] {
+  const tags = (data.tags as { tag?: string }[] | undefined) ?? [];
+  return tags.map((t) => (t.tag ?? "").trim()).filter(Boolean);
+}
+
+// ----------------------------------------------------------------
+// Decision tags and the SimpleSLR note (SimpleSLR -> Zotero)
+// ----------------------------------------------------------------
+
+/** Tags SimpleSLR owns on Zotero items; it replaces these and no others. */
+export function isManagedTag(tag: string): boolean {
+  return /^SLR( reason| concept)?: /.test(tag);
+}
+
+export type RecordState = {
+  /** Team outcome, settled the same way as the screening room. */
+  outcome:
+    | "included"
+    | "excluded_ta"
+    | "excluded_ft"
+    | "conflict"
+    | "not_retrieved"
+    | "awaiting_ft"
+    | "undecided";
+  reason: string | null;
+  concepts: string[];
+};
+
+const OUTCOME_TAGS: Record<RecordState["outcome"], string | null> = {
+  included: "SLR: included",
+  excluded_ta: "SLR: excluded at title and abstract",
+  excluded_ft: "SLR: excluded at full text",
+  conflict: "SLR: conflict",
+  not_retrieved: "SLR: full text not retrieved",
+  awaiting_ft: "SLR: awaiting full text",
+  undecided: null,
+};
+
+export function managedTags(s: RecordState): string[] {
+  const out: string[] = [];
+  const o = OUTCOME_TAGS[s.outcome];
+  if (o) out.push(o);
+  if (s.reason && (s.outcome === "excluded_ta" || s.outcome === "excluded_ft")) {
+    out.push(`SLR reason: ${s.reason}`);
+  }
+  for (const c of s.concepts) out.push(`SLR concept: ${c}`);
+  return [...new Set(out)].sort();
+}
+
+export function stageCollectionOf(s: RecordState): StageCollection | null {
+  if (s.outcome === "included" || s.outcome === "excluded_ta" || s.outcome === "excluded_ft") return s.outcome;
+  return null;
+}
+
+/** An item's new tag list: its own tags kept, SimpleSLR's replaced. */
+export function mergeTags(existing: string[], managed: string[]): { tag: string }[] {
+  const own = existing.filter((t) => !isManagedTag(t));
+  return [...new Set([...own, ...managed])].map((tag) => ({ tag }));
+}
+
+/** An item's new collection list: one stage collection at most. */
+export function mergeCollections(existing: string[], stageKeys: string[], target: string | null): string[] {
+  const own = existing.filter((c) => !stageKeys.includes(c));
+  return target ? [...new Set([...own, target])] : own;
+}
+
+export type NoteContent = {
+  codes: { concept: string; unit: string | null; note: string | null }[];
+  excerpts: { concept: string; quote: string; page: number | null }[];
+};
+
+function esc(t: string): string {
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** The child note SimpleSLR keeps on an item: codes and excerpts. */
+export function noteHtml(c: NoteContent): string | null {
+  if (c.codes.length === 0 && c.excerpts.length === 0) return null;
+  const parts = ["<h1>SimpleSLR: concept codes and excerpts</h1>"];
+  const concepts = [...new Set([...c.codes.map((x) => x.concept), ...c.excerpts.map((x) => x.concept)])].sort();
+  for (const concept of concepts) {
+    parts.push(`<h2>${esc(concept)}</h2>`);
+    for (const code of c.codes.filter((x) => x.concept === concept)) {
+      const bits = [code.unit, code.note].filter(Boolean) as string[];
+      if (bits.length) parts.push(`<p>${esc(bits.join(" · "))}</p>`);
+    }
+    for (const ex of c.excerpts.filter((x) => x.concept === concept)) {
+      parts.push(`<blockquote>${esc(ex.quote)}${ex.page ? ` (p. ${ex.page})` : ""}</blockquote>`);
+    }
+  }
+  parts.push("<p><i>Written by SimpleSLR. Edits here are replaced on the next send.</i></p>");
+  return parts.join("\n");
+}
+
+/** Short, stable fingerprint of what SimpleSLR wants on an item. */
+export function stateHash(tags: string[], collection: string | null, note: string | null): string {
+  const s = JSON.stringify([tags, collection, note]);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36) + ":" + s.length.toString(36);
+}
+
+// ----------------------------------------------------------------
+// Child items (Zotero -> SimpleSLR)
+// ----------------------------------------------------------------
+
+/** Zotero note HTML as readable plain text. Never rendered as HTML. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<\s*br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|blockquote|tr)>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export type ChildSummary = {
+  pdfKey: string | null;
+  notes: { key: string; text: string }[];
+};
+
+/**
+ * The best PDF and the notes among an item's children. Only files
+ * stored in Zotero can be downloaded; linked files live on someone's
+ * computer.
+ */
+export function summarizeChildren(children: ZoteroItem[], ownNoteKey: string | null): ChildSummary {
+  let pdfKey: string | null = null;
+  const notes: { key: string; text: string }[] = [];
+  for (const c of children) {
+    const d = c.data;
+    if (d.itemType === "attachment") {
+      const stored = d.linkMode === "imported_file" || d.linkMode === "imported_url";
+      if (!pdfKey && stored && d.contentType === "application/pdf") pdfKey = c.key;
+    } else if (d.itemType === "note" && c.key !== ownNoteKey) {
+      const text = htmlToText(typeof d.note === "string" ? d.note : "");
+      if (text) notes.push({ key: c.key, text: text.slice(0, 5000) });
+    }
+  }
+  return { pdfKey, notes };
 }
 
 /** Split a SimpleSLR authors string back into Zotero creators. */

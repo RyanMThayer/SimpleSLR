@@ -1,20 +1,65 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptToken } from "@/lib/openproject/crypto";
-import { includedRecordIds } from "@/lib/openproject/progress";
+import { recordScreening, type RecordScreening } from "@/lib/openproject/progress";
+import { importRefs } from "@/lib/importRefs";
+import { rememberItems } from "./remember";
 import {
   ZoteroError,
-  collectionItems,
+  changedSince,
+  childrenOf,
+  collectionItemsSince,
   createCollection,
   createItems,
+  deletedSince,
   itemsByKey,
   rawCollections,
+  updateCollections,
   updateItems,
   zoteroClient,
   type ZClient,
 } from "./api";
-import { INCLUDED_COLLECTION_NAME, libraryPrefix, recordToItem, type RecordForZotero } from "./map";
+import {
+  INCLUDED_COLLECTION_NAME,
+  PARENT_COLLECTION_NAME,
+  STAGE_COLLECTIONS,
+  itemToRef,
+  libraryPrefix,
+  managedTags,
+  mergeCollections,
+  mergeTags,
+  noteHtml,
+  plainRef,
+  recordToItem,
+  stageCollectionOf,
+  stateHash,
+  summarizeChildren,
+  tagsOf,
+  type NoteContent,
+  type RecordForZotero,
+  type RecordState,
+  type StageCollection,
+  type ZoteroItem,
+  type ZoteroItemData,
+  type ZoteroRef,
+} from "./map";
 
-/** SERVER ONLY. Zotero link loading and the "send included" sync. */
+/**
+ * SERVER ONLY. Two-way Zotero sync for one review.
+ *
+ * pull (Zotero -> SimpleSLR), any member, also runs in the background:
+ *   new items in watched collections are imported; tags, notes and the
+ *   PDF attachment of every linked item are read; PDFs of studies that
+ *   passed title and abstract screening are copied into the reading room.
+ * push (SimpleSLR -> Zotero), any member, on request:
+ *   included studies missing from Zotero are created; every linked item
+ *   gets decision, reason and concept tags, sits in the matching
+ *   "SimpleSLR" subcollection, and carries a note with codes and
+ *   excerpts. Only tags starting "SLR" and the SimpleSLR collections and
+ *   note are ever changed; everything else on an item is left alone.
+ *
+ * Both work in slices of about 40 seconds (the serverless time limit)
+ * and report done: false when more remains, so callers just repeat.
+ */
 
 export type ZoteroLinkRow = {
   project_id: string;
@@ -23,17 +68,38 @@ export type ZoteroLinkRow = {
   library_name: string | null;
   key_hint: string | null;
   included_collection_key: string | null;
+  parent_collection_key?: string | null;
+  stage_collections?: Partial<Record<StageCollection, string>> | null;
+  library_version?: number | null;
   last_pushed_at: string | null;
   last_push_count: number | null;
   last_error: string | null;
+  last_pulled_at?: string | null;
+  last_pull_error?: string | null;
+};
+
+type ItemRow = {
+  record_id: string;
+  item_key: string;
+  pdf_key: string | null;
+  pdf_missing: boolean;
+  zotero_notes: { key: string; text: string }[] | null;
+  pulled_version: number | null;
+  pushed_state: string | null;
+  note_key: string | null;
 };
 
 export const MISSING_TABLES =
-  "The Zotero integration needs database migration 0032_zotero.sql. Run it in the Supabase SQL Editor first.";
+  "The Zotero integration needs database migrations 0032_zotero.sql and 0033_zotero_sync.sql. Run them in the Supabase SQL Editor first.";
 
 export function isMissingTables(message: string): boolean {
-  return /zotero_\w+.*(does not exist|schema cache)|function public\.zotero/i.test(message);
+  return /zotero_\w+.*(does not exist|schema cache)|function public\.zotero|column .*(pdf_key|pushed_state|library_version|zotero_tags)/i.test(
+    message
+  );
 }
+
+const SLICE_MS = 40_000;
+const MAX_PDF_BYTES = 45 * 1024 * 1024;
 
 export async function loadLink(supabase: SupabaseClient, projectId: string): Promise<ZoteroLinkRow | null> {
   const { data, error } = await supabase.from("zotero_links").select("*").eq("project_id", projectId).maybeSingle();
@@ -67,105 +133,379 @@ async function all<T>(
   return out;
 }
 
-async function ensureCollection(z: ZClient, stored: string | null): Promise<string> {
-  const cols = await rawCollections(z);
-  if (stored && cols.some((c) => c.key === stored)) return stored;
-  const existing = cols.find((c) => !c.data.parentCollection && c.data.name === INCLUDED_COLLECTION_NAME);
-  if (existing) return existing.key;
-  return createCollection(z, INCLUDED_COLLECTION_NAME);
+async function itemRows(supabase: SupabaseClient, projectId: string): Promise<ItemRow[]> {
+  return all<ItemRow>((a, b) =>
+    supabase
+      .from("zotero_items")
+      .select("record_id, item_key, pdf_key, pdf_missing, zotero_notes, pulled_version, pushed_state, note_key")
+      .eq("project_id", projectId)
+      .range(a, b)
+  );
 }
 
-export type PushResult = {
-  included: number;
-  created: number;
-  added: number;
-  removed: number;
-  collectionKey: string;
-  warnings: string[];
-};
+async function recordSync(supabase: SupabaseClient, projectId: string, state: Record<string, unknown>) {
+  await supabase.rpc("zotero_record_sync", { p_project: projectId, p_state: state });
+}
 
-/**
- * Make the "SimpleSLR – Included" collection match the review's
- * included studies:
- *  - studies already in Zotero (imported from it, or sent before) are
- *    added to the collection, so nothing is duplicated;
- *  - studies new to Zotero are created there as items, tagged SimpleSLR;
- *  - items SimpleSLR knows that are no longer included leave the
- *    collection (they stay in the library). Items someone added to the
- *    collection by hand are left alone.
- */
-export async function pushIncluded(supabase: SupabaseClient, projectId: string): Promise<PushResult> {
-  const link = await loadLink(supabase, projectId);
-  if (!link) throw new Error("Zotero is not connected for this review.");
-  const z = await clientFor(supabase, projectId, link);
-
-  const { data: project, error: pErr } = await supabase
+async function projectRow(supabase: SupabaseClient, projectId: string) {
+  const { data, error } = await supabase
     .from("projects")
     .select("id, required_opinions_ta, required_opinions_ft")
     .eq("id", projectId)
     .single();
-  if (pErr || !project) throw new Error(pErr?.message ?? "Review not found.");
+  if (error || !data) throw new Error(error?.message ?? "Review not found.");
+  return data;
+}
 
-  const includedIds = await includedRecordIds(supabase, project);
-  const included = new Set(includedIds);
+/** Map rows for one Zotero key, in a stable order. */
+function byItemKey(rows: ItemRow[]): Map<string, ItemRow[]> {
+  const m = new Map<string, ItemRow[]>();
+  for (const r of rows) m.set(r.item_key, [...(m.get(r.item_key) ?? []), r]);
+  return m;
+}
+
+// =================================================================
+// PULL: Zotero -> SimpleSLR
+// =================================================================
+
+export type PullResult = {
+  done: boolean;
+  imported: number;
+  refreshed: number;
+  pdfs: number;
+  remaining: number;
+};
+
+export async function pullFromZotero(
+  supabase: SupabaseClient,
+  projectId: string,
+  userId: string
+): Promise<PullResult> {
+  const started = Date.now();
+  const timeLeft = () => SLICE_MS - (Date.now() - started);
+  const link = await loadLink(supabase, projectId);
+  if (!link) throw new Error("Zotero is not connected for this review.");
+  const z = await clientFor(supabase, projectId, link);
+  let imported = 0;
+  let refreshed = 0;
+  let pdfs = 0;
+
+  try {
+    // The library's version now; everything below is read up to it.
+    const head = await z.get<unknown[]>(`/${z.prefix}/items/top?format=json&limit=1`);
+    const libVersion = head.version ?? 0;
+
+    // ---- 1. Watched collections: import what is new.
+    const { data: watches } = await supabase.from("zotero_watches").select("*").eq("project_id", projectId);
+    let rows = await itemRows(supabase, projectId);
+    const known = new Set(rows.map((r) => r.item_key));
+    for (const w of (watches ?? []) as {
+      collection_key: string;
+      collection_path: string | null;
+      database_id: string | null;
+      source_label: string | null;
+      last_version: number;
+      last_imported: number;
+    }[]) {
+      if (timeLeft() < 15_000) break;
+      const { items, version } = await collectionItemsSince(z, w.collection_key, w.last_version);
+      const fresh = items
+        .filter((i) => !known.has(i.key))
+        .map(itemToRef)
+        .filter((r): r is ZoteroRef => r !== null);
+      if (fresh.length > 0) {
+        const out = await importRefs(supabase, {
+          projectId,
+          userId,
+          databaseId: w.database_id,
+          fileName: `Zotero: ${w.collection_path ?? w.collection_key} (new items ${new Date().toISOString().slice(0, 10)})`,
+          sourceLabel: w.source_label,
+          refs: fresh.map(plainRef),
+        });
+        await rememberItems(supabase, projectId, out.recordIds, fresh, libVersion);
+        fresh.forEach((f) => known.add(f.zoteroKey));
+        imported += fresh.length;
+      }
+      await supabase
+        .from("zotero_watches")
+        .update({
+          last_version: version ?? libVersion,
+          last_checked_at: new Date().toISOString(),
+          last_imported: w.last_imported + fresh.length,
+        })
+        .eq("project_id", projectId)
+        .eq("collection_key", w.collection_key);
+    }
+    if (imported > 0) rows = await itemRows(supabase, projectId);
+
+    // ---- 2. What changed in Zotero since the last pull.
+    const groups = byItemKey(rows);
+    const stale = new Set<string>(rows.filter((r) => r.pulled_version === null).map((r) => r.item_key));
+    const prev = link.library_version ?? null;
+    let versionReached = prev ?? libVersion;
+    if (prev !== null && prev < libVersion && timeLeft() > 10_000) {
+      const changed = await changedSince(z, prev);
+      const tagUpdates = new Map<string, string[]>();
+      for (const it of changed.items) {
+        const parent = typeof it.data.parentItem === "string" ? it.data.parentItem : null;
+        if (parent && groups.has(parent)) stale.add(parent);
+        else if (!parent && groups.has(it.key)) {
+          tagUpdates.set(it.key, tagsOf(it.data));
+          stale.add(it.key);
+        }
+      }
+      const gone = new Set(await deletedSince(z, prev));
+      for (const r of rows) {
+        if ((r.pdf_key && gone.has(r.pdf_key)) || (r.zotero_notes ?? []).some((n) => gone.has(n.key))) stale.add(r.item_key);
+      }
+      for (const [key, tags] of tagUpdates) {
+        await supabase.from("zotero_items").update({ zotero_tags: tags }).eq("project_id", projectId).eq("item_key", key);
+      }
+      if (changed.complete) versionReached = libVersion;
+    } else if (prev === null) {
+      versionReached = libVersion;
+    }
+
+    // ---- 3. Read tags, notes and the PDF of items not read yet.
+    const queue = [...stale];
+    while (queue.length > 0 && timeLeft() > 12_000) {
+      const chunk = queue.splice(0, 25);
+      const parents = new Map((await itemsByKey(z, chunk)).map((i) => [i.key, i]));
+      for (const key of chunk) {
+        if (timeLeft() < 8_000) {
+          queue.unshift(key);
+          continue;
+        }
+        const parent = parents.get(key);
+        const ownNote = groups.get(key)?.find((r) => r.note_key)?.note_key ?? null;
+        const children: ZoteroItem[] =
+          parent && (parent.meta?.numChildren ?? 1) > 0 ? await childrenOf(z, key) : [];
+        const sum = summarizeChildren(children, ownNote);
+        const patch: Record<string, unknown> = {
+          pulled_version: libVersion,
+          zotero_notes: sum.notes,
+          pdf_key: sum.pdfKey,
+        };
+        if (parent) patch.zotero_tags = tagsOf(parent.data);
+        const prior = groups.get(key)?.[0];
+        if (prior && prior.pdf_key !== sum.pdfKey) patch.pdf_missing = false;
+        await supabase.from("zotero_items").update(patch).eq("project_id", projectId).eq("item_key", key);
+        refreshed++;
+      }
+    }
+
+    // ---- 4. PDFs for studies past title and abstract screening.
+    let pdfQueue: { recordId: string; pdfKey: string }[] = [];
+    let pdfError: string | null = null;
+    if (timeLeft() > 10_000) {
+      const fresh = refreshed > 0 ? await itemRows(supabase, projectId) : rows;
+      const withPdf = fresh.filter((r) => r.pdf_key && !r.pdf_missing);
+      if (withPdf.length > 0) {
+        const states = await recordScreening(supabase, await projectRow(supabase, projectId));
+        const ids = withPdf.filter((r) => states.get(r.record_id)?.taIncluded).map((r) => r.record_id);
+        const hasPdf = new Set<string>();
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data } = await supabase
+            .from("records")
+            .select("id, fulltext_path")
+            .in("id", ids.slice(i, i + 200));
+          (data ?? []).forEach((r: { id: string; fulltext_path: string | null }) => {
+            if (r.fulltext_path) hasPdf.add(r.id);
+          });
+        }
+        pdfQueue = withPdf
+          .filter((r) => states.get(r.record_id)?.taIncluded && !hasPdf.has(r.record_id))
+          .map((r) => ({ recordId: r.record_id, pdfKey: r.pdf_key! }));
+      }
+    }
+    while (pdfQueue.length > 0 && timeLeft() > 8_000) {
+      const job = pdfQueue.shift()!;
+      const buf = await z.file(job.pdfKey, MAX_PDF_BYTES).catch(() => null);
+      const isPdf = buf !== null && new TextDecoder().decode(new Uint8Array(buf.slice(0, 5))) === "%PDF-";
+      if (!buf || !isPdf) {
+        await supabase.from("zotero_items").update({ pdf_missing: true }).eq("project_id", projectId).eq("record_id", job.recordId);
+        continue;
+      }
+      const path = `${projectId}/${job.recordId}.pdf`;
+      const { error: upErr } = await supabase.storage
+        .from("fulltexts")
+        .upload(path, buf, { upsert: true, contentType: "application/pdf" });
+      if (upErr) {
+        // Storage full or not set up: stop here and say why.
+        pdfError = /bucket not found/i.test(upErr.message)
+          ? "PDF storage is not set up yet: run supabase/migrations/0007_fulltext.sql in the Supabase SQL Editor."
+          : `Could not store a PDF from Zotero: ${upErr.message}`;
+        pdfQueue.unshift(job);
+        break;
+      }
+      await supabase
+        .from("records")
+        .update({ fulltext_path: path, retrieval_status: null })
+        .eq("id", job.recordId)
+        .eq("project_id", projectId);
+      pdfs++;
+    }
+
+    // Items not reached this time stay marked unread for the next run.
+    for (let i = 0; i < queue.length; i += 100) {
+      await supabase
+        .from("zotero_items")
+        .update({ pulled_version: null })
+        .eq("project_id", projectId)
+        .in("item_key", queue.slice(i, i + 100));
+    }
+    const remaining = queue.length + (pdfError ? 0 : pdfQueue.length);
+    await recordSync(supabase, projectId, {
+      library_version: versionReached,
+      pulled: true,
+      pull_error: pdfError,
+    });
+    return { done: remaining === 0, imported, refreshed, pdfs, remaining };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await recordSync(supabase, projectId, { pull_error: msg });
+    if (e instanceof ZoteroError) throw new Error(msg);
+    throw e;
+  }
+}
+
+// =================================================================
+// PUSH: SimpleSLR -> Zotero
+// =================================================================
+
+type Collections = { parent: string; stage: Record<StageCollection, string> };
+
+/**
+ * The "SimpleSLR" collection with Included / Excluded subcollections.
+ * A 0032-era top-level "SimpleSLR – Included" moves inside it.
+ */
+async function ensureCollections(z: ZClient, link: ZoteroLinkRow): Promise<Collections> {
+  const cols = await rawCollections(z);
+  const byKey = new Map(cols.map((c) => [c.key, c]));
+  let parent =
+    (link.parent_collection_key && byKey.has(link.parent_collection_key) ? link.parent_collection_key : null) ??
+    cols.find((c) => !c.data.parentCollection && c.data.name === PARENT_COLLECTION_NAME)?.key ??
+    null;
+  if (!parent) parent = await createCollection(z, PARENT_COLLECTION_NAME);
+
+  const stored = link.stage_collections ?? {};
+  const stage = {} as Record<StageCollection, string>;
+  for (const k of Object.keys(STAGE_COLLECTIONS) as StageCollection[]) {
+    const name = STAGE_COLLECTIONS[k];
+    const s = stored[k];
+    if (s && byKey.has(s)) {
+      stage[k] = s;
+      continue;
+    }
+    const found = cols.find((c) => c.data.parentCollection === parent && c.data.name === name);
+    if (found) {
+      stage[k] = found.key;
+      continue;
+    }
+    // Reuse the old top-level Included collection, moved and renamed.
+    const old =
+      k === "included"
+        ? ((link.included_collection_key && byKey.get(link.included_collection_key)) ||
+          cols.find((c) => !c.data.parentCollection && c.data.name === INCLUDED_COLLECTION_NAME))
+        : undefined;
+    if (old && old.version !== undefined) {
+      const errs = await updateCollections(z, [{ key: old.key, version: old.version, name, parentCollection: parent }]);
+      if (errs.length === 0) {
+        stage[k] = old.key;
+        continue;
+      }
+    }
+    stage[k] = await createCollection(z, name, parent);
+  }
+  return { parent, stage };
+}
+
+/** Which record speaks for an item linked to several (duplicates). */
+const PRIORITY: RecordState["outcome"][] = [
+  "included",
+  "excluded_ft",
+  "not_retrieved",
+  "awaiting_ft",
+  "conflict",
+  "excluded_ta",
+  "undecided",
+];
+
+export type PushResult = {
+  done: boolean;
+  included: number;
+  created: number;
+  updated: number;
+  notes: number;
+  remaining: number;
+  collectionKey: string;
+  warnings: string[];
+};
+
+export async function pushToZotero(supabase: SupabaseClient, projectId: string): Promise<PushResult> {
+  const started = Date.now();
+  const timeLeft = () => SLICE_MS - (Date.now() - started);
+  const link = await loadLink(supabase, projectId);
+  if (!link) throw new Error("Zotero is not connected for this review.");
+  const z = await clientFor(supabase, projectId, link);
   const warnings: string[] = [];
 
   try {
-    const coll = await ensureCollection(z, link.included_collection_key);
+    const project = await projectRow(supabase, projectId);
+    const [states, reasons, concepts, codes, excerpts] = await Promise.all([
+      recordScreening(supabase, project),
+      all<{ id: string; label: string }>((a, b) =>
+        supabase.from("exclusion_reasons").select("id, label").eq("project_id", projectId).range(a, b)
+      ),
+      all<{ id: string; label: string }>((a, b) =>
+        supabase.from("concepts").select("id, label").eq("project_id", projectId).range(a, b)
+      ).catch(() => []),
+      all<{ record_id: string; concept_id: string; unit: string | null; note: string | null }>((a, b) =>
+        supabase.from("concept_tags").select("record_id, concept_id, unit, note").eq("project_id", projectId).range(a, b)
+      ).catch(() => []),
+      all<{ record_id: string; concept_id: string; quote: string; page: number | null }>((a, b) =>
+        supabase.from("concept_excerpts").select("record_id, concept_id, quote, page").eq("project_id", projectId).range(a, b)
+      ).catch(() => []),
+    ]);
+    const reasonLabel = new Map(reasons.map((r) => [r.id, r.label]));
+    const conceptLabel = new Map(concepts.map((c) => [c.id, c.label]));
+    const includedIds = [...states].filter(([, s]) => s.outcome === "included").map(([id]) => id);
 
-    const mapRows = await all<{ record_id: string; item_key: string }>((a, b) =>
-      supabase.from("zotero_items").select("record_id, item_key").eq("project_id", projectId).range(a, b)
-    );
-    const keyOf = new Map(mapRows.map((m) => [m.record_id, m.item_key]));
-    const recordsOfKey = new Map<string, string[]>();
-    for (const m of mapRows) recordsOfKey.set(m.item_key, [...(recordsOfKey.get(m.item_key) ?? []), m.record_id]);
+    const cols = await ensureCollections(z, link);
+    await recordSync(supabase, projectId, {
+      parent_collection_key: cols.parent,
+      stage_collections: cols.stage,
+      included_collection_key: cols.stage.included,
+    });
+    const stageKeys = Object.values(cols.stage);
 
-    const inCollection = await collectionItems(z, coll);
-    const inCollectionKeys = new Set(inCollection.map((i) => i.key));
+    // What SimpleSLR wants on each record's item.
+    const noteFor = (recordId: string): NoteContent => ({
+      codes: codes
+        .filter((c) => c.record_id === recordId && conceptLabel.has(c.concept_id))
+        .map((c) => ({ concept: conceptLabel.get(c.concept_id)!, unit: c.unit, note: c.note })),
+      excerpts: excerpts
+        .filter((x) => x.record_id === recordId && conceptLabel.has(x.concept_id))
+        .map((x) => ({ concept: conceptLabel.get(x.concept_id)!, quote: x.quote, page: x.page })),
+    });
+    const stateOf = (recordId: string): RecordState | null => {
+      const s: RecordScreening | undefined = states.get(recordId);
+      if (!s) return null;
+      const content = noteFor(recordId);
+      return {
+        outcome: s.outcome,
+        reason: s.reasonId ? reasonLabel.get(s.reasonId) ?? null : null,
+        concepts: [...new Set(content.codes.map((c) => c.concept))],
+      };
+    };
 
-    // 1. Included studies Zotero already has, but not in the collection.
-    const toAddKeys = new Set<string>();
-    const toCreate: string[] = [];
-    for (const id of includedIds) {
-      const k = keyOf.get(id);
-      if (!k) toCreate.push(id);
-      else if (!inCollectionKeys.has(k)) toAddKeys.add(k);
-    }
-    let added = 0;
-    if (toAddKeys.size > 0) {
-      const found = await itemsByKey(z, [...toAddKeys]);
-      const foundKeys = new Set(found.map((i) => i.key));
-      // Deleted in Zotero since: create them again.
-      for (const id of includedIds) {
-        const k = keyOf.get(id);
-        if (k && toAddKeys.has(k) && !foundKeys.has(k)) toCreate.push(id);
-      }
-      const updates = found.map((i) => ({
-        key: i.key,
-        version: i.version,
-        collections: [...new Set([...(i.data.collections ?? []), coll])],
-      }));
-      const errs = await updateItems(z, updates);
-      added = updates.length - errs.length;
-      warnings.push(...errs);
-    }
-
-    // 2. Items that left the review's included set leave the collection.
-    const removals = inCollection
-      .filter((i) => {
-        const recs = recordsOfKey.get(i.key);
-        return recs !== undefined && !recs.some((r) => included.has(r));
-      })
-      .map((i) => ({
-        key: i.key,
-        version: i.version,
-        collections: (i.data.collections ?? []).filter((c) => c !== coll),
-      }));
-    if (removals.length > 0) warnings.push(...(await updateItems(z, removals)));
-
-    // 3. Studies new to Zotero.
+    // ---- 1. Included studies not in Zotero yet: create them.
+    let rows = await itemRows(supabase, projectId);
+    const mapped = new Set(rows.map((r) => r.record_id));
+    const toCreate = includedIds.filter((id) => !mapped.has(id));
     let created = 0;
-    if (toCreate.length > 0) {
+    const attempted = toCreate.length === 0 || timeLeft() > 15_000;
+    if (toCreate.length > 0 && attempted) {
       const recs: (RecordForZotero & { id: string })[] = [];
       for (let i = 0; i < toCreate.length; i += 200) {
         const { data, error } = await supabase
@@ -175,36 +515,127 @@ export async function pushIncluded(supabase: SupabaseClient, projectId: string):
         if (error) throw new Error(error.message);
         recs.push(...((data ?? []) as (RecordForZotero & { id: string })[]));
       }
-      const { keys, errors } = await createItems(
-        z,
-        recs.map((r) => recordToItem(r, coll))
-      );
+      const items = recs.map((r) => {
+        const st = stateOf(r.id);
+        const item = recordToItem(r, cols.stage.included);
+        item.tags = mergeTags(["SimpleSLR"], st ? managedTags(st) : []);
+        return item;
+      });
+      const { keys, errors } = await createItems(z, items);
       warnings.push(...errors);
-      const rows = [...keys].map(([i, k]) => ({
+      const newRows = [...keys].map(([i, k]) => ({
         project_id: projectId,
         record_id: recs[i].id,
         item_key: k,
         origin: "pushed",
+        // Children (the note) still to write, so no pushed_state yet.
+        pulled_version: null,
       }));
-      created = rows.length;
-      for (let i = 0; i < rows.length; i += 500) {
+      created = newRows.length;
+      for (let i = 0; i < newRows.length; i += 500) {
         const { error } = await supabase
           .from("zotero_items")
-          .upsert(rows.slice(i, i + 500), { onConflict: "project_id,record_id" });
+          .upsert(newRows.slice(i, i + 500), { onConflict: "project_id,record_id" });
         if (error) warnings.push(`Could not remember the new Zotero items: ${error.message}`);
+      }
+      rows = await itemRows(supabase, projectId);
+    }
+
+    // ---- 2. Every linked item whose wanted state changed.
+    type Pending = { key: string; rows: ItemRow[]; tags: string[]; collection: string | null; note: string | null; hash: string };
+    const pending: Pending[] = [];
+    for (const [key, group] of byItemKey(rows)) {
+      const active = group
+        .map((r) => ({ r, st: stateOf(r.record_id) }))
+        .filter((x): x is { r: ItemRow; st: RecordState } => x.st !== null)
+        .sort((a, b) => PRIORITY.indexOf(a.st.outcome) - PRIORITY.indexOf(b.st.outcome));
+      if (active.length === 0) continue; // only duplicate records: leave it be
+      const lead = active[0];
+      const tags = managedTags(lead.st);
+      const sc = stageCollectionOf(lead.st);
+      const collection = sc ? cols.stage[sc] : null;
+      const note = noteHtml(noteFor(lead.r.record_id));
+      const hash = stateHash(tags, collection, note);
+      if (group.every((r) => r.pushed_state === hash)) continue;
+      pending.push({ key, rows: group, tags, collection, note, hash });
+    }
+
+    let updated = 0;
+    let notes = 0;
+    while (pending.length > 0 && timeLeft() > 8_000) {
+      const chunk = pending.splice(0, 50);
+      const found = new Map((await itemsByKey(z, chunk.map((p) => p.key))).map((i) => [i.key, i]));
+      const updates = [];
+      for (const p of chunk) {
+        const it = found.get(p.key);
+        if (!it) continue;
+        updates.push({
+          key: it.key,
+          version: it.version,
+          tags: mergeTags(tagsOf(it.data), p.tags),
+          collections: mergeCollections(it.data.collections ?? [], stageKeys, p.collection),
+        });
+      }
+      const errs = await updateItems(z, updates);
+      warnings.push(...errs);
+      updated += updates.length - errs.length;
+
+      // The SimpleSLR note: update ours, or add one.
+      const withNote = chunk.filter((p) => p.note && found.has(p.key));
+      const ownKeys = withNote.map((p) => p.rows.find((r) => r.note_key)?.note_key).filter((k): k is string => Boolean(k));
+      const ownNotes = new Map(ownKeys.length ? (await itemsByKey(z, ownKeys)).map((n) => [n.key, n]) : []);
+      const noteUpdates: { key: string; version: number; note: string }[] = [];
+      const noteCreates: { p: Pending; item: Record<string, unknown> }[] = [];
+      for (const p of withNote) {
+        const nk = p.rows.find((r) => r.note_key)?.note_key;
+        const existing = nk ? ownNotes.get(nk) : undefined;
+        if (existing) noteUpdates.push({ key: existing.key, version: existing.version, note: p.note! });
+        else noteCreates.push({ p, item: { itemType: "note", parentItem: p.key, note: p.note, tags: [{ tag: "SimpleSLR" }] } });
+      }
+      if (noteUpdates.length) {
+        const e = await updateItems(z, noteUpdates);
+        warnings.push(...e);
+        notes += noteUpdates.length - e.length;
+      }
+      const newNoteKeys = new Map<string, string>();
+      if (noteCreates.length) {
+        const { keys, errors } = await createItems(z, noteCreates.map((n) => n.item as ZoteroItemData));
+        warnings.push(...errors);
+        for (const [i, k] of keys) newNoteKeys.set(noteCreates[i].p.key, k);
+        notes += keys.size;
+      }
+
+      for (const p of chunk) {
+        if (!found.has(p.key)) {
+          // Deleted in Zotero: forget the link; included ones are created again next time.
+          await supabase.from("zotero_items").delete().eq("project_id", projectId).eq("item_key", p.key);
+          continue;
+        }
+        const patch: Record<string, unknown> = { pushed_state: p.hash };
+        const nk = newNoteKeys.get(p.key);
+        if (nk) patch.note_key = nk;
+        await supabase.from("zotero_items").update(patch).eq("project_id", projectId).eq("item_key", p.key);
       }
     }
 
-    await supabase.rpc("zotero_record_push", {
-      p_project: projectId,
-      p_collection: coll,
-      p_count: includedIds.length,
-      p_error: warnings.length ? warnings.slice(0, 5).join(" ") : null,
+    await recordSync(supabase, projectId, {
+      pushed: true,
+      push_count: includedIds.length,
+      push_error: warnings.length ? warnings.slice(0, 5).join(" ") : null,
     });
-    return { included: includedIds.length, created, added, removed: removals.length, collectionKey: coll, warnings };
+    return {
+      done: pending.length === 0 && attempted,
+      included: includedIds.length,
+      created,
+      updated,
+      notes,
+      remaining: pending.length + (toCreate.length - created),
+      collectionKey: cols.parent,
+      warnings,
+    };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    await supabase.rpc("zotero_record_push", { p_project: projectId, p_collection: null, p_count: null, p_error: msg });
+    await recordSync(supabase, projectId, { push_error: msg });
     if (e instanceof ZoteroError) throw new Error(msg);
     throw e;
   }
