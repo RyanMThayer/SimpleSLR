@@ -46,17 +46,88 @@ export function workKind(w: OaWork): string | null {
   return t.replace(/-/g, " ");
 }
 
-export async function oa<T>(path: string): Promise<T> {
-  const res = await fetch(`/api/openalex?u=${encodeURIComponent(path)}`);
-  const body = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      typeof body?.error === "string"
-        ? body.error
-        : `OpenAlex request failed (${res.status})`
-    );
+/**
+ * OpenAlex said "slow down" (or was briefly down) and kept saying it
+ * after several polite retries. Nothing is wrong with the paper; the
+ * caller should leave it for a later try rather than report a failure.
+ */
+export class OpenAlexBusyError extends Error {
+  constructor() {
+    super("OpenAlex is busy right now. Try again in a minute.");
+    this.name = "OpenAlexBusyError";
   }
-  return body as T;
+}
+
+export function isOpenAlexBusy(e: unknown): e is OpenAlexBusyError {
+  return e instanceof OpenAlexBusyError;
+}
+
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+/** Minimum gap between request starts, well under OpenAlex's 10 per second. */
+const MIN_GAP_MS = 150;
+let nextSlot = 0;
+
+const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Wait for this request's turn, so bursts are spread out. */
+async function pace(sleep: (ms: number) => Promise<void>) {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + MIN_GAP_MS;
+  if (at > now) await sleep(at - now);
+}
+
+/** Backoff for attempt n (0 based), honouring Retry-After when given. */
+export function backoffMs(attempt: number, retryAfter: string | null): number {
+  const after = Number(retryAfter);
+  if (Number.isFinite(after) && after > 0) return Math.min(after, 30) * 1000;
+  return Math.min(2000 * 2 ** attempt, 20000) + Math.floor(Math.random() * 500);
+}
+
+/**
+ * GET an OpenAlex works path through /api/openalex. Requests are paced,
+ * and rate limits or brief outages are retried with backoff (about a
+ * minute in total) before giving up with OpenAlexBusyError.
+ */
+export async function oa<T>(
+  path: string,
+  {
+    fetcher = fetch,
+    sleep = realSleep,
+    attempts = 5,
+  }: {
+    fetcher?: typeof fetch;
+    sleep?: (ms: number) => Promise<void>;
+    attempts?: number;
+  } = {}
+): Promise<T> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    await pace(sleep);
+    let res: Response | null = null;
+    try {
+      res = await fetcher(`/api/openalex?u=${encodeURIComponent(path)}`);
+    } catch {
+      res = null; // network blip: retry
+    }
+    if (res && !RETRYABLE.has(res.status)) {
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          typeof body?.error === "string"
+            ? body.error
+            : `OpenAlex request failed (${res.status})`
+        );
+      }
+      if (body !== null) return body as T;
+    }
+    if (attempt < attempts - 1) {
+      const wait = backoffMs(attempt, res?.headers.get("retry-after") ?? null);
+      // Push everyone else back too, so a 429 cools the whole run down.
+      nextSlot = Math.max(nextSlot, Date.now() + wait);
+      await sleep(wait);
+    }
+  }
+  throw new OpenAlexBusyError();
 }
 
 /** Rebuild an abstract from OpenAlex's inverted index format. */
@@ -99,7 +170,69 @@ export type ResolvableRecord = Pick<
   "title" | "doi" | "norm_doi" | "norm_title"
 >;
 
-/** Resolve one of our records to an OpenAlex work (DOI first, title fallback). */
+/** Word overlap (Dice) of two normalized titles, 0..1. */
+export function titleSimilarity(a: string, b: string): number {
+  const ta = a.split(" ").filter(Boolean);
+  const tb = new Set(b.split(" ").filter(Boolean));
+  if (ta.length === 0 || tb.size === 0) return 0;
+  const sa = new Set(ta);
+  let shared = 0;
+  for (const t of sa) if (tb.has(t)) shared++;
+  return (2 * shared) / (sa.size + tb.size);
+}
+
+/**
+ * Pick the OpenAlex work that is the same paper as a record's title:
+ * an exact normalized match, or a near match (subtitle dropped or
+ * punctuation differences) when it is clearly the closest one.
+ */
+export function bestTitleMatch(
+  target: string,
+  works: OaWork[]
+): OaWork | null {
+  if (!target) return null;
+  let best: OaWork | null = null;
+  let bestScore = 0;
+  for (const w of works) {
+    const t = normalizeTitle(w.display_name ?? "");
+    if (!t) continue;
+    if (t === target) return w;
+    let score = titleSimilarity(target, t);
+    // One title is the other plus or minus a subtitle.
+    const [short, long] = t.length < target.length ? [t, target] : [target, t];
+    if (short.length >= 25 && long.startsWith(short)) score = Math.max(score, 0.95);
+    if (score > bestScore) {
+      bestScore = score;
+      best = w;
+    }
+  }
+  return bestScore >= 0.9 ? best : null;
+}
+
+/** Title fallback: a strict title search, then a broader search. */
+async function resolveByTitle(record: ResolvableRecord): Promise<OaWork | null> {
+  // Commas and colons are filter syntax in OpenAlex.
+  const q = encodeURIComponent(
+    record.title.slice(0, 200).replace(/[,:|]/g, " ").replace(/\s+/g, " ").trim()
+  );
+  if (!q) return null;
+  const target = record.norm_title ?? normalizeTitle(record.title);
+  const strict = await oa<{ results: OaWork[] }>(
+    `works?filter=title.search:${q}&per-page=10&select=${SELECT}`
+  );
+  const hit = bestTitleMatch(target, strict.results ?? []);
+  if (hit) return hit;
+  const broad = await oa<{ results: OaWork[] }>(
+    `works?search=${q}&per-page=10&select=${SELECT}`
+  );
+  return bestTitleMatch(target, broad.results ?? []);
+}
+
+/**
+ * Resolve one of our records to an OpenAlex work (DOI first, title
+ * fallback). Null means OpenAlex does not have it; OpenAlexBusyError
+ * means it could not be asked right now.
+ */
 export async function resolveWork(record: ResolvableRecord): Promise<OaWork | null> {
   const doi = record.norm_doi ?? normalizeDoi(record.doi);
   if (doi) {
@@ -108,34 +241,77 @@ export async function resolveWork(record: ResolvableRecord): Promise<OaWork | nu
         `works/doi:${encodeURIComponent(doi)}?select=${SELECT}`
       );
       if (w?.id) return w;
-    } catch {
-      /* fall through to title search */
+    } catch (e) {
+      if (isOpenAlexBusy(e)) throw e;
+      /* not found by DOI: fall through to title search */
     }
   }
-  const title = record.title.slice(0, 200);
-  try {
-    const res = await oa<{ results: OaWork[] }>(
-      `works?filter=title.search:${encodeURIComponent(
-        // Commas and colons are filter syntax in OpenAlex.
-        title.replace(/[,:]/g, " ")
-      )}&per-page=5&select=${SELECT}`
-    );
-    const target = record.norm_title ?? normalizeTitle(record.title);
-    return (
-      res.results?.find(
-        (w) => normalizeTitle(w.display_name ?? "") === target
-      ) ?? null
-    );
-  } catch {
-    return null;
-  }
+  return resolveByTitle(record);
 }
 
-/** Metadata for a list of OpenAlex ids, batched. */
+export type Resolution<R> = {
+  /** Record -> its OpenAlex work. */
+  found: Map<R, OaWork>;
+  /** Not in OpenAlex by DOI or title. */
+  missing: R[];
+  /** OpenAlex was busy; try these again later. */
+  busy: R[];
+};
+
+/**
+ * Resolve many records at once: one batched DOI lookup for every
+ * record with a DOI (50 per request), then a title search for the
+ * rest. Never throws for rate limits; those records come back in busy.
+ */
+export async function resolveWorks<R extends ResolvableRecord>(
+  records: R[],
+  onProgress?: (done: number, total: number) => void
+): Promise<Resolution<R>> {
+  const found = new Map<R, OaWork>();
+  const missing: R[] = [];
+  const busy: R[] = [];
+  const byDoi = new Map<string, R[]>();
+  for (const r of records) {
+    const d = r.norm_doi ?? normalizeDoi(r.doi);
+    if (d && !/[|,]/.test(d)) byDoi.set(d, [...(byDoi.get(d) ?? []), r]);
+  }
+  const dois = [...byDoi.keys()];
+  for (let i = 0; i < dois.length; i += 50) {
+    const chunk = dois.slice(i, i + 50);
+    try {
+      const res = await oa<{ results: OaWork[] }>(
+        `works?filter=doi:${chunk.map(encodeURIComponent).join("|")}&per-page=50&select=${SELECT}`
+      );
+      for (const w of res.results ?? []) {
+        for (const r of byDoi.get(normalizeDoi(w.doi) ?? "") ?? []) found.set(r, w);
+      }
+    } catch {
+      /* the title fallback below gets another go at these */
+    }
+  }
+  let done = 0;
+  for (const r of records) {
+    if (!found.has(r)) {
+      try {
+        const w = await resolveWork(r);
+        if (w) found.set(r, w);
+        else missing.push(r);
+      } catch (e) {
+        if (isOpenAlexBusy(e)) busy.push(r);
+        else missing.push(r);
+      }
+    }
+    onProgress?.(++done, records.length);
+  }
+  return { found, missing, busy };
+}
+
+/** Metadata for a list of OpenAlex ids, batched 50 per request. */
 export async function fetchWorksByIds(ids: string[]): Promise<OaWork[]> {
   const out: OaWork[] = [];
-  for (let i = 0; i < ids.length; i += 40) {
-    const chunk = ids.slice(i, i + 40).map(shortId).join("|");
+  const unique = [...new Set(ids.map(shortId))];
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50).join("|");
     const res = await oa<{ results: OaWork[] }>(
       `works?filter=openalex:${chunk}&per-page=50&select=${SELECT}`
     );

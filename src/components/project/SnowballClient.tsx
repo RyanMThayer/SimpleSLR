@@ -15,7 +15,8 @@ import { parseCsv, guessMapping, rowsToRefs } from "@/lib/csv";
 import {
   fetchCiting,
   fetchReferenced,
-  resolveWork,
+  isOpenAlexBusy,
+  resolveWorks,
   shortId,
   workKind,
   workToRef,
@@ -112,6 +113,12 @@ export default function SnowballClient({
   const [progress, setProgress] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
+  // Seeds OpenAlex was too busy to answer for; offered for a retry
+  // that adds to the current candidates instead of replacing them.
+  const [laterSeeds, setLaterSeeds] = useState<RecordRow[]>([]);
+  const candMapRef = useRef(
+    new Map<string, { work: OaWork; sources: Candidate["sources"] }>()
+  );
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -246,60 +253,113 @@ export default function SnowballClient({
     load();
   }, [load]);
 
-  async function run() {
-    if (!seeds || selectedSeeds.size === 0 || (!dirBack && !dirFwd)) return;
+  async function run(retrySeeds?: RecordRow[]) {
+    if (!seeds || (!dirBack && !dirFwd)) return;
+    const merging = Boolean(retrySeeds);
+    const chosen = retrySeeds ?? seeds.filter((s) => selectedSeeds.has(s.id));
+    if (chosen.length === 0) return;
     setRunning(true);
     setResult(null);
     setError(null);
-    setCandidates(null);
-    const newNotes: string[] = [];
-    const map = new Map<string, { work: OaWork; sources: Candidate["sources"] }>();
-    const chosen = seeds.filter((s) => selectedSeeds.has(s.id));
-    const seedTitles = new Set(
-      chosen.map((s) => s.norm_title ?? normalizeTitle(s.title))
+    setLaterSeeds([]);
+    const prevSelected = new Map(
+      (merging ? candidates ?? [] : []).map((c) => [c.key, c.selected])
     );
+    if (!merging) {
+      setCandidates(null);
+      candMapRef.current = new Map();
+    }
+    const newNotes: string[] = merging ? [...notes] : [];
+    const map = candMapRef.current;
+    const seedTitles = new Set(
+      seeds.map((s) => s.norm_title ?? normalizeTitle(s.title))
+    );
+    const notInOpenAlex: string[] = [];
 
-    try {
-      for (let i = 0; i < chosen.length; i++) {
-        const seed = chosen[i];
+    /**
+     * One pass over some seeds. Returns the seeds OpenAlex was too busy
+     * for, so they can be tried again instead of failing.
+     */
+    const pass = async (todo: RecordRow[]): Promise<RecordRow[]> => {
+      const busy: RecordRow[] = [];
+      setProgress(`Finding ${todo.length} paper(s) in OpenAlex...`);
+      const res = await resolveWorks(todo, (done, total) =>
+        setProgress(`Finding papers in OpenAlex ${done}/${total}...`)
+      );
+      busy.push(...res.busy);
+      for (const seed of res.missing) notInOpenAlex.push(seed.title.slice(0, 80));
+      const resolved = todo.filter((s) => res.found.has(s));
+      for (let i = 0; i < resolved.length; i++) {
+        const seed = resolved[i];
+        const work = res.found.get(seed)!;
         const label = seed.title.slice(0, 60);
-        setProgress(`Resolving ${i + 1}/${chosen.length}: ${label}...`);
-        const work = await resolveWork(seed);
-        if (!work) {
-          newNotes.push(`Could not resolve in OpenAlex: ${label}`);
-          continue;
-        }
         const add = (w: OaWork, dir: Direction) => {
           if (!w.id || !w.display_name) return;
           const key = shortId(w.id);
           if (key === shortId(work.id)) return;
           const entry = map.get(key) ?? { work: w, sources: [] };
-          entry.sources.push({ seedId: seed.id, seed: label, dir });
+          if (!entry.sources.some((x) => x.seedId === seed.id && x.dir === dir)) {
+            entry.sources.push({ seedId: seed.id, seed: label, dir });
+          }
           map.set(key, entry);
         };
-        if (dirBack) {
-          setProgress(`Backward from ${label}...`);
-          const refs = await fetchReferenced(work);
-          refs.forEach((w) => add(w, "backward"));
-          newNotes.push(
-            `Backward from ${label}: ${work.referenced_works?.length ?? refs.length} references, ${refs.length} resolvable in OpenAlex.`
-          );
+        // Collect both directions before adding anything, so a seed
+        // retried later is never counted twice.
+        try {
+          const found: [OaWork, Direction][] = [];
+          const seedNotes: string[] = [];
+          if (dirBack) {
+            setProgress(`${i + 1}/${resolved.length} backward: ${label}...`);
+            const refs = await fetchReferenced(work);
+            refs.forEach((w) => found.push([w, "backward"]));
+            seedNotes.push(
+              `Backward from ${label}: ${work.referenced_works?.length ?? refs.length} references, ${refs.length} resolvable in OpenAlex.`
+            );
+          }
+          if (dirFwd) {
+            setProgress(`${i + 1}/${resolved.length} forward: ${label}...`);
+            const fwd = await fetchCiting(work.id, { newestFirst: fwdNewest });
+            fwd.works.forEach((w) => found.push([w, "forward"]));
+            seedNotes.push(
+              `Forward from ${label}: ${fwd.total} citing works in OpenAlex${
+                fwd.truncated
+                  ? `; loaded the ${fwd.works.length} ${fwdNewest ? "newest" : "most cited"}`
+                  : ""
+              }.`
+            );
+          }
+          found.forEach(([w, dir]) => add(w, dir));
+          newNotes.push(...seedNotes);
+        } catch (e) {
+          if (isOpenAlexBusy(e)) busy.push(seed);
+          else newNotes.push(`Skipped ${label}: ${e instanceof Error ? e.message : String(e)}`);
         }
-        if (dirFwd) {
-          setProgress(`Forward from ${label}...`);
-          const fwd = await fetchCiting(work.id, { newestFirst: fwdNewest });
-          fwd.works.forEach((w) => add(w, "forward"));
-          newNotes.push(
-            `Forward from ${label}: ${fwd.total} citing works in OpenAlex${
-              fwd.truncated
-                ? `; loaded the ${fwd.works.length} ${fwdNewest ? "newest" : "most cited"}`
-                : ""
-            }.`
+      }
+      return busy;
+    };
+
+    let later: RecordRow[] = [];
+    try {
+      later = await pass(chosen);
+      if (later.length > 0) {
+        // OpenAlex asked us to slow down: let it cool off, then pick
+        // up where we left off.
+        for (let s = 30; s > 0; s--) {
+          setProgress(
+            `OpenAlex asked us to slow down. Continuing with ${later.length} paper(s) in ${s}s...`
           );
+          await new Promise((r) => setTimeout(r, 1000));
         }
+        later = await pass(later);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    }
+
+    if (notInOpenAlex.length > 0) {
+      newNotes.push(
+        `Not in OpenAlex by DOI or title (${notInOpenAlex.length}): ${notInOpenAlex.join("; ")}. You can add its references or citations from a Scopus or Web of Science export with the file import below.`
+      );
     }
 
     const doiSet = new Set(corpus.map((k) => k.norm_doi).filter(Boolean));
@@ -316,15 +376,17 @@ export default function SnowballClient({
         ref,
         citedBy: work.cited_by_count ?? 0,
         kind: workKind(work),
-        sources,
+        sources: [...sources],
         existing,
         // Everything new starts selected: the default path is to import
-        // all candidates and let formal screening decide.
-        selected: !existing,
+        // all candidates and let formal screening decide. A retry keeps
+        // the choices already made.
+        selected: prevSelected.get(key) ?? !existing,
       };
     });
     setCandidates(list);
     setNotes(newNotes);
+    setLaterSeeds(later);
     setProgress(null);
     setRunning(false);
   }
@@ -833,6 +895,8 @@ export default function SnowballClient({
       }${absNote}`
     );
     setCandidates(null);
+    setLaterSeeds([]);
+    candMapRef.current = new Map();
     load();
   }
 
@@ -991,7 +1055,7 @@ export default function SnowballClient({
             </select>
           )}
           <button
-            onClick={run}
+            onClick={() => run()}
             disabled={running || selectedSeeds.size === 0 || (!dirBack && !dirFwd)}
             className={primaryBtn}
           >
@@ -999,6 +1063,19 @@ export default function SnowballClient({
           </button>
         </div>
       </section>
+
+      {laterSeeds.length > 0 && !running && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-100">
+          <span className="mr-auto">
+            OpenAlex is busy, so {laterSeeds.length} paper(s) are still waiting:{" "}
+            {laterSeeds.map((s) => s.title.slice(0, 50)).join("; ")}. The
+            candidates below are kept; trying again adds to them.
+          </span>
+          <button onClick={() => run(laterSeeds)} className={primaryBtn}>
+            Try these {laterSeeds.length} again
+          </button>
+        </div>
+      )}
 
       {notes.length > 0 && (
         <ul className="mb-4 flex flex-col gap-1">
