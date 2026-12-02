@@ -42,6 +42,7 @@ export default function ProjectHome({
   const [copied, setCopied] = useState(false);
   const [distributing, setDistributing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [ftMessage, setFtMessage] = useState<string | null>(null);
   const [ftEligible, setFtEligible] = useState(0);
   const [ftNotRetrieved, setFtNotRetrieved] = useState(0);
   const [ftUnassignedIds, setFtUnassignedIds] = useState<string[]>([]);
@@ -295,7 +296,7 @@ export default function ProjectHome({
   async function distributeFt() {
     if (ftUnassignedIds.length === 0 || members.length === 0) return;
     setDistributingFt(true);
-    setMessage(null);
+    setFtMessage(null);
     const supabase = createClient();
     const buckets = new Map<string, string[]>();
     members.forEach((m) => buckets.set(m.user_id, []));
@@ -310,13 +311,13 @@ export default function ProjectHome({
           .update({ ft_assigned_to: uid })
           .in("id", ids.slice(i, i + 200));
         if (upErr) {
-          setMessage(upErr.message);
+          setFtMessage(upErr.message);
           setDistributingFt(false);
           return;
         }
       }
     }
-    setMessage(
+    setFtMessage(
       `Distributed ${ftUnassignedIds.length} full text record(s) among ${members.length} member(s).`
     );
     setDistributingFt(false);
@@ -618,6 +619,9 @@ export default function ProjectHome({
           {ftUnassignedIds.length} unassigned · {ftNotRetrieved} not
           retrievable
         </p>
+        {ftMessage && (
+          <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{ftMessage}</p>
+        )}
         <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
           {ftEligible === 0 ? (
             <p className="px-5 py-4 text-sm text-zinc-600 dark:text-zinc-400">
