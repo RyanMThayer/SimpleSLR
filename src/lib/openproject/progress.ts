@@ -30,8 +30,8 @@ type ScreeningProject = {
 async function screeningTally(supabase: SupabaseClient, project: ScreeningProject) {
   const pid = project.id;
   const [records, decisions, resMap] = await Promise.all([
-    all<{ id: string; retrieval_status: string | null }>((a, b) =>
-      supabase.from("records").select("id, retrieval_status").eq("project_id", pid).eq("status", "active").range(a, b)
+    all<{ id: string; retrieval_status: string | null; batch_id: string | null }>((a, b) =>
+      supabase.from("records").select("id, retrieval_status, batch_id").eq("project_id", pid).eq("status", "active").range(a, b)
     ),
     all<{ record_id: string; decision: string; stage: string; reason_id: string | null }>((a, b) =>
       supabase.from("screening_decisions").select("record_id, decision, stage, reason_id").eq("project_id", pid).range(a, b)
@@ -93,7 +93,7 @@ async function screeningTally(supabase: SupabaseClient, project: ScreeningProjec
       taIncluded: true,
     });
   }
-  return { activeRecords: records.length, taSettled, taConflicts, ftEligible, ftSettled, ftNotRetrieved, includedIds, states };
+  return { records, activeRecords: records.length, taSettled, taConflicts, ftEligible, ftSettled, ftNotRetrieved, includedIds, states };
 }
 
 export type RecordScreening = {
@@ -153,6 +153,7 @@ export async function gatherCounts(
     s.add(j.question_id);
     answered.set(j.record_id, s);
   }
+  const snowball = await snowballCounts(supabase, pid, includedIds, tally.records, tally.states);
   const appraised = qCount === 0 ? 0 : [...answered.values()].filter((s) => s.size >= qCount).length;
   const synthesized = new Set(tags.map((t) => t.record_id).filter((id) => included.has(id))).size;
 
@@ -168,5 +169,54 @@ export async function gatherCounts(
     included: included.size,
     appraised,
     synthesized,
+    ...snowball,
+  };
+}
+
+/** Final outcomes: nothing left to screen for the record. */
+const SCREENED = new Set<RecordScreening["outcome"]>(["included", "excluded_ta", "excluded_ft", "not_retrieved"]);
+
+/**
+ * Snowballing progress: seeds (the included studies) whose backward or
+ * forward search is done, and records snowballing brought in that have
+ * a final screening outcome. A seed counts as searched once a search
+ * was recorded for it (migration 0034), or, for older data, once a
+ * snowball import or provenance link names it as the seed.
+ */
+async function snowballCounts(
+  supabase: SupabaseClient,
+  pid: string,
+  seedIds: string[],
+  records: { id: string; batch_id: string | null }[],
+  states: Map<string, RecordScreening>
+): Promise<Pick<ReviewCounts, "seeds" | "seedsSearched" | "snowballFound" | "snowballScreened">> {
+  const [searches, links, batches] = await Promise.all([
+    all<{ seed_record_id: string }>((a, b) =>
+      supabase.from("snowball_seed_searches").select("seed_record_id").eq("project_id", pid).range(a, b)
+    ),
+    all<{ seed_record_id: string }>((a, b) =>
+      supabase.from("snowball_links").select("seed_record_id").eq("project_id", pid).range(a, b)
+    ),
+    all<{ id: string; origin: string | null; seed_record_id: string | null }>((a, b) =>
+      supabase.from("import_batches").select("id, origin, seed_record_id").eq("project_id", pid).range(a, b)
+    ),
+  ]);
+  const snowBatches = batches.filter((b) => b.origin === "snowball_backward" || b.origin === "snowball_forward");
+  const searched = new Set<string>([
+    ...searches.map((s) => s.seed_record_id),
+    ...links.map((l) => l.seed_record_id),
+    ...snowBatches.map((b) => b.seed_record_id).filter((id): id is string => id !== null),
+  ]);
+  const snowBatchIds = new Set(snowBatches.map((b) => b.id));
+  const found = records.filter((r) => r.batch_id !== null && snowBatchIds.has(r.batch_id));
+  const screened = found.filter((r) => {
+    const o = states.get(r.id)?.outcome;
+    return o !== undefined && SCREENED.has(o);
+  });
+  return {
+    seeds: seedIds.length,
+    seedsSearched: seedIds.filter((id) => searched.has(id)).length,
+    snowballFound: found.length,
+    snowballScreened: screened.length,
   };
 }
