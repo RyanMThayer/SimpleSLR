@@ -1,5 +1,6 @@
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
+import FeatureIcon, { type FeatureIconName } from "@/components/FeatureIcons";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 /**
@@ -7,40 +8,54 @@ import { isSupabaseConfigured } from "@/lib/supabase/server";
  * claims maps to a shipped feature; keep it that way when editing.
  */
 
-const FEATURES = [
+const FEATURES: {
+  icon: FeatureIconName;
+  title: string;
+  body: string;
+  href?: string;
+  cta?: string;
+}[] = [
   {
+    icon: "prisma",
     title: "PRISMA 2020 screening and reporting",
     body: "Screening with per criterion hotkeys and a complete audit trail; exports include the verbatim PRISMA flow diagram, a written summary, and the screening log.",
   },
   {
+    icon: "dual",
     title: "Independent screening",
     body: "Blind dual screening with a configurable number of opinions per stage. Disagreements surface for discussion and every resolution is logged.",
   },
   {
+    icon: "snowball",
     title: "Snowballing with a citation map",
     body: "Backward and forward citation searching from your included papers, with per seed provenance, corpus level deduplication, and an interactive map.",
   },
   {
+    icon: "concepts",
     title: "Concept centric synthesis",
     body: "A Webster and Watson concept matrix wired to a PDF reading room: verbatim excerpts, anchored quotes, and per concept exports.",
   },
   {
+    icon: "ai",
     title: "Optional AI assistance",
     body: "Turn AI on or off when you set up a review. When it's on, AI prescreens titles and abstracts and suggests concepts with verified quotes, using your own API key. Your team makes every final decision. The audit log and report show which stages used AI, so you can also prove none did.",
   },
   {
+    icon: "openproject",
     title: "Integrates with OpenProject",
     body: "Link a review to a work package in OpenProject in three steps. Dates and assignees come from OpenProject, and SimpleSLR keeps the stage progress up to date there.",
     href: "/help/openproject",
     cta: "See the setup guide",
   },
   {
+    icon: "zotero",
     title: "Works with Zotero",
     body: "Import Zotero collections and keep them in sync, read the PDFs, tags and notes your team already has in Zotero, and send decisions, codes and included studies back to a shared group library, ready to cite while you write.",
     href: "/help/zotero",
     cta: "See the setup guide",
   },
   {
+    icon: "privacy",
     title: "Privacy and data handling",
     body: "The site serves no ads and uses only cookieless, aggregate page view statistics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, and review data exports as CSV at any time.",
   },
@@ -148,15 +163,16 @@ export default function Home() {
             {FEATURES.map((f) => (
               <div
                 key={f.title}
-                className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+                className="group rounded-xl border border-zinc-200 bg-white p-5 transition-colors hover:border-teal-200 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-900"
               >
+                <FeatureIcon name={f.icon} />
                 <h3 className="mb-2 font-serif font-semibold text-zinc-900 dark:text-zinc-50">
                   {f.title}
                 </h3>
                 <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
                   {f.body}
                 </p>
-                {"href" in f && f.href && (
+                {f.href && (
                   <Link
                     href={f.href}
                     className="mt-2 inline-block text-sm font-medium text-teal-700 underline underline-offset-2 dark:text-teal-400"

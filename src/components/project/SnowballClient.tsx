@@ -1294,7 +1294,7 @@ export default function SnowballClient({
               </p>
               <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-400">
                 Databases only export references they index; anything in the
-                reference list without a document link (books, reports, grey
+                reference list without a document link (books, reports, gray
                 literature) can be typed in here. Abstract lookup runs
                 automatically on the DOI or title.
               </p>
