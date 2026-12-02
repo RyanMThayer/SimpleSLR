@@ -202,7 +202,14 @@ type Loaded = {
   edges: SnowballEdge[];
 };
 
-export default function SnowballMap({ project }: { project: Project }) {
+export default function SnowballMap({
+  project,
+  seeds = [],
+}: {
+  project: Project;
+  /** Every seed the snowball page offers, so seeds with nothing found still show up. */
+  seeds?: { id: string; title: string }[];
+}) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -808,6 +815,14 @@ export default function SnowballMap({ project }: { project: Project }) {
     return { status, seeds, backward, forward };
   }, [nodes, edges]);
 
+  // Seeds that produced no candidates at all (usually: OpenAlex does
+  // not know the paper), which the graph alone cannot show.
+  const unlinkedSeeds = useMemo(() => {
+    if (!data) return [];
+    const onMap = new Set(data.nodes.filter((n) => n.isSeed).map((n) => n.id));
+    return seeds.filter((s) => !onMap.has(s.id));
+  }, [data, seeds]);
+
   // ------------------------------------------------------------------
   // Export: the current map as a standalone figure.
   // ------------------------------------------------------------------
@@ -900,6 +915,14 @@ export default function SnowballMap({ project }: { project: Project }) {
           {counts.seeds} seeds · {counts.backward} backward ·{" "}
           {counts.forward} forward
         </span>
+        {unlinkedSeeds.length > 0 && (
+          <span
+            className="text-xs text-amber-700 dark:text-amber-300"
+            title={unlinkedSeeds.map((u) => u.title).join("\n")}
+          >
+            · {unlinkedSeeds.length} seed{unlinkedSeeds.length === 1 ? "" : "s"} not on the map
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-2">
           <button onClick={exportSvg} className={chip(false)}>
             SVG
@@ -915,6 +938,17 @@ export default function SnowballMap({ project }: { project: Project }) {
           </button>
         </div>
       </div>
+
+      {unlinkedSeeds.length > 0 && !collapsed && (
+        <div className="border-b border-zinc-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-zinc-800 dark:bg-amber-950 dark:text-amber-100">
+          No snowball candidates are recorded for:{" "}
+          {unlinkedSeeds.map((u) => u.title.slice(0, 90)).join("; ")}. Usually
+          OpenAlex does not know the paper (common without a DOI, for example
+          AIS eLibrary papers). Add its DOI on the Records page and fetch
+          again, or add its references below from a Scopus or Web of Science
+          export or one by one.
+        </div>
+      )}
 
       {!collapsed && (
         <>
