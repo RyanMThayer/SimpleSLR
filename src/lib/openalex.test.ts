@@ -53,10 +53,10 @@ describe("oa", () => {
     const fetcher = vi.fn(async () =>
       json({ error: "busy", reason: "daily_budget", keyed: false }, 429, { "X-RateLimit-Reset": "3600" })
     );
-    const err = await oa("works?x", { fetcher, sleep: noSleep }).catch((e) => e);
+    const err = (await oa("works?x", { fetcher, sleep: noSleep }).catch((e) => e)) as OpenAlexBusyError;
     expect(err).toBeInstanceOf(OpenAlexBusyError);
     expect(err.daily).toBe(true);
-    expect(err.until.getTime()).toBeGreaterThan(Date.now() + 3500 * 1000);
+    expect(err.until!.getTime()).toBeGreaterThan(Date.now() + 3500 * 1000);
     await expect(oa("works?y", { fetcher, sleep: noSleep })).rejects.toBeInstanceOf(OpenAlexBusyError);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
