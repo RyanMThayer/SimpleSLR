@@ -83,8 +83,9 @@ export default function OpenProjectHelpPage() {
           <li><b>Data extraction and synthesis:</b> included studies coded in the concept matrix.</li>
           <li>
             <b>Snowballing:</b> half for seeds searched (included studies with a backward or forward search done,
-            a file import, or marked searched), half for found papers with a final screening decision. Papers
-            included from snowballing become new seeds, so it reaches 100% once no new papers turn up.
+            a file import, or marked searched), half for found papers with a final screening decision, measured
+            against the stopping rule chosen on the Snowballing page: a fixed number of rounds, until saturation
+            (a round adds no new included papers), or when the team marks it done.
           </li>
           <li><b>Reporting:</b> an owner marks it done.</li>
         </ul>

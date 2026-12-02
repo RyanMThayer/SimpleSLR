@@ -9,6 +9,7 @@ import { aiEnabled } from "@/lib/projectSettings";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
 import OpenProjectCard from "@/components/project/OpenProjectCard";
 import ZoteroCard from "@/components/project/ZoteroCard";
+import SnowballRuleBar from "@/components/project/SnowballRuleBar";
 import { noAutofill } from "@/lib/ui";
 
 export default function SettingsClient({
@@ -280,6 +281,13 @@ export default function SettingsClient({
       <OpenProjectCard project={project} userId={userId} />
 
       <ZoteroCard projectId={project.id} userId={userId} />
+
+      <div className="mb-6 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <h2 className="mb-2 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
+          Snowballing
+        </h2>
+        <SnowballRuleBar project={project} userId={userId} />
+      </div>
 
       <div className="mb-6 flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <div>

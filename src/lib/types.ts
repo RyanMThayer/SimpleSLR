@@ -104,6 +104,10 @@ export type Project = {
    * Absent before migration 0029. */
   registration?: string | null;
   protocol_url?: string | null;
+  /** Snowballing stopping rule; absent before migration 0035 (reads as saturation). */
+  snowball_rule?: "fixed" | "saturation" | "manual" | null;
+  snowball_rounds?: number | null;
+  snowball_done_at?: string | null;
   invite_code: string;
   search_config: Partial<SearchConfig> | null;
   created_by: string;
