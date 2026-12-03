@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { purgeProjectFiles } from "@/lib/purgeProjectFiles";
 
 /**
  * Account deletion (GDPR Art. 17). The SQL function does the data
  * work (delete solo reviews, leave team reviews, anonymize the
  * profile into a tombstone, refuse while the caller is a team's only
  * owner); this route then removes the uploaded PDFs of the deleted
- * reviews from storage and deletes the auth user so sign in ends.
+ * reviews and the caller's feedback screenshots from storage, and
+ * deletes the auth user so sign in ends.
  */
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -35,6 +37,14 @@ export async function POST(req: Request) {
     });
   }
 
+  // Screenshots of the caller's feedback live in storage; the SQL
+  // function deletes the rows, so read their paths first.
+  const { data: shots } = await admin
+    .from("feedback")
+    .select("screenshot_path")
+    .eq("user_id", user.id)
+    .not("screenshot_path", "is", null);
+
   const { data: deleted, error } = await supabase.rpc("delete_own_account");
   if (error) {
     return NextResponse.json({
@@ -51,17 +61,17 @@ export async function POST(req: Request) {
   // (the RLS policies key on project membership), so a failure here
   // must not block the deletion itself.
   for (const projectId of (deleted ?? []) as string[]) {
+    await purgeProjectFiles(admin, projectId);
+  }
+
+  const shotPaths = (shots ?? [])
+    .map((s) => s.screenshot_path as string | null)
+    .filter((p): p is string => Boolean(p));
+  if (shotPaths.length > 0) {
     try {
-      const { data: objects } = await admin.storage
-        .from("fulltexts")
-        .list(projectId, { limit: 1000 });
-      if (objects && objects.length > 0) {
-        await admin.storage
-          .from("fulltexts")
-          .remove(objects.map((o) => `${projectId}/${o.name}`));
-      }
+      await admin.storage.from("feedback").remove(shotPaths);
     } catch {
-      // Best effort only.
+      // Best effort only, like the PDFs above.
     }
   }
 

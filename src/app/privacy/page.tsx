@@ -9,13 +9,14 @@ export const metadata: Metadata = {
 /**
  * GDPR privacy policy. Kept deliberately accurate to how the app
  * actually works: essential cookies only, cookieless Vercel Web
- * Analytics, API keys in
- * the browser, AI calls relayed and never stored. Update this page
+ * Analytics, EU hosting (vercel.json pins functions to dub1), API keys
+ * in the browser, AI calls relayed and never stored, feedback kept 12
+ * months (src/app/api/feedback/route.ts). Update this page
  * whenever data handling changes.
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="December 2, 2026">
+    <LegalPage title="Privacy policy" updated="December 3, 2026">
       <LegalSection heading="Who is responsible">
         <p>
           SimpleSLR (simpleslr.de) is operated by Ryan Thayer,
@@ -64,14 +65,22 @@ export default function PrivacyPage() {
           on, and your browser type, together with your account (if you
           are signed in) or the reply address you chose to give (if you
           are not). A copy is emailed to our support address. We use it
-          only to fix problems, improve SimpleSLR, and reply to you.
-          Legal basis: legitimate interest, Art. 6(1)(f) GDPR.
+          only to fix problems, improve SimpleSLR, and reply to you, and
+          delete it after 12 months. Legal basis: legitimate interest,
+          Art. 6(1)(f) GDPR.
         </p>
         <p>
           Technical logs: our hosting providers process IP addresses and
           request metadata for a short time to deliver the site and keep
           it secure. Legal basis: legitimate interest, Art. 6(1)(f)
           GDPR.
+        </p>
+        <p>
+          Where your data is stored: our database, sign in, and file
+          storage run in Supabase&apos;s Ireland region, and our server
+          functions run in Vercel&apos;s Dublin region, both in the EU.
+          Vercel delivers pages through a worldwide network, normally
+          from a location near you.
         </p>
         <p>
           Usage statistics: we use Vercel Web Analytics to count page
@@ -89,11 +98,16 @@ export default function PrivacyPage() {
           optional and only run when you start them with your own
           Anthropic or OpenAI API key. Your key is saved only in your
           own browser, travels with each request, and is relayed
-          straight to the provider. It is never stored or logged on our
-          server. When you run these features, the text of the records
-          involved (titles, abstracts, and extracts of uploaded PDFs) is
-          sent to the provider you chose, under that provider&apos;s
-          terms.
+          straight to the provider through our server in the EU. It is
+          never stored or logged on our server. When you run these
+          features, the text of the records involved (titles, abstracts,
+          and extracts of uploaded PDFs) is sent to the provider you
+          chose. Because the request runs on your own key, you are the
+          provider&apos;s customer: the provider processes that text
+          under its agreement with you, not as our processor, and may
+          process it outside the EU (Anthropic and OpenAI are based in
+          the United States). If you use AI features for an institution,
+          check that its rules allow this.
         </p>
         <p>
           The AI features make suggestions about papers, not decisions
@@ -175,13 +189,18 @@ export default function PrivacyPage() {
           (transactional email such as confirmation and invitation
           messages, and forwarding feedback to our support address), and ImprovMX (forwarding of mail sent to our
           support address). If you choose to sign in with Google, Google
-          processes that sign in under its own terms. If you run AI
-          features, Anthropic or OpenAI receives the record text as
-          described above. These providers act as processors bound by
-          data processing agreements. Where processing happens outside
-          the EU or EEA, it is safeguarded by EU standard contractual
-          clauses or an adequacy decision such as the EU-US Data
-          Privacy Framework, as applicable.
+          processes that sign in under its own terms. These processors
+          are bound by data processing agreements. Some of them are US
+          companies or use US subprocessors; where personal data leaves
+          the EU or EEA, it is safeguarded by the EU-US Data Privacy
+          Framework or EU standard contractual clauses, as applicable.
+          AI providers are not on this list because you use them with
+          your own key, as described above.
+        </p>
+        <p>
+          To find papers and open access copies, our server sends DOIs,
+          titles, and search terms to OpenAlex, a public scholarly
+          database. These lookups contain no information about you.
         </p>
         <p>
           SimpleSLR is a tool for academic research and is not directed
@@ -193,10 +212,13 @@ export default function PrivacyPage() {
         <p>
           Your account data is kept until you delete your account.
           Review content is kept until the project is deleted by an
-          owner, or until it is removed through account deletion as
-          described below. Feedback is kept only as long as it is useful for improving the
-          service, and we delete it sooner on request. Provider logs are short lived and governed by
-          the providers&apos; retention schedules.
+          owner (Settings, General, Delete this review), or until it is
+          removed through account deletion as described below. An
+          invitation is deleted when it is accepted or withdrawn.
+          Feedback, including screenshots and the emailed copy, is
+          deleted after 12 months, or sooner on request. Provider logs
+          are short lived and governed by the providers&apos; retention
+          schedules.
         </p>
       </LegalSection>
 
@@ -208,7 +230,9 @@ export default function PrivacyPage() {
           membership is removed and your name and email are erased, and
           your screening contributions remain attributed to an anonymous
           &quot;Deleted user&quot; so the team&apos;s scientific audit
-          trail stays intact. If you are the only owner of a team
+          trail stays intact. Invitations addressed to you and feedback
+          you sent while signed in are deleted too. If you are the only
+          owner of a team
           review, you are asked to hand ownership to a teammate or
           delete that review first.
         </p>
@@ -220,13 +244,28 @@ export default function PrivacyPage() {
           erasure, restriction of processing, data portability, and
           objection to processing based on legitimate interests. The
           Report and Synthesize pages let you export your review data as
-          CSV files at any time. You also have the right to lodge a
-          complaint with a data protection supervisory authority. To
-          exercise any right, write to{" "}
+          CSV files at any time. To exercise any right, write to{" "}
           <a className="underline underline-offset-2" href="mailto:support@simpleslr.de">
             support@simpleslr.de
           </a>
           .
+        </p>
+        <p>
+          <strong>Right to object (Art. 21 GDPR):</strong> where we
+          process your data on the basis of legitimate interests (Art.
+          6(1)(f) GDPR), you can object at any time for reasons arising
+          from your particular situation. We will then stop, unless we
+          can show compelling legitimate grounds that override your
+          interests, or the processing is needed to establish, exercise,
+          or defend legal claims.
+        </p>
+        <p>
+          You also have the right to lodge a complaint with a data
+          protection supervisory authority. The authority responsible
+          for us is Der Landesbeauftragte für den Datenschutz und die
+          Informationsfreiheit Rheinland-Pfalz (LfDI RLP), Hintere
+          Bleiche 34, 55116 Mainz, Germany, but you may also contact the
+          authority where you live or work.
         </p>
       </LegalSection>
 

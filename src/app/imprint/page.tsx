@@ -8,9 +8,8 @@ export const metadata: Metadata = {
 
 /**
  * Impressum, required for a German website by Sec. 5 DDG and Sec. 18
- * MStV. The bracketed placeholders must be replaced with the
- * operator's real details before launch; a P.O. box is not
- * sufficient, it must be a summonable address.
+ * MStV. The address must be one where legal papers can be served; a
+ * P.O. box is not sufficient.
  */
 export default function ImprintPage() {
   return (
