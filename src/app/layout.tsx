@@ -15,10 +15,32 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
 
+const description =
+  "Collaborative systematic literature reviews: PRISMA screening, snowballing, and the Webster and Watson concept matrix.";
+
+// The icons (favicon.ico, icon.svg, apple-icon.png), the link preview
+// image (opengraph-image.png), and the web app manifest live as file
+// conventions in this folder; Next adds their tags automatically.
+// metadataBase makes the preview image URL absolute, which link
+// previews in chat apps and social sites require.
 export const metadata: Metadata = {
+  metadataBase: new URL("https://simpleslr.de"),
   title: "SimpleSLR",
-  description:
-    "Collaborative systematic literature reviews: PRISMA screening, snowballing, and the Webster and Watson concept matrix.",
+  description,
+  applicationName: "SimpleSLR",
+  openGraph: {
+    type: "website",
+    siteName: "SimpleSLR",
+    title: "SimpleSLR",
+    description,
+    url: "/",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SimpleSLR",
+    description,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
