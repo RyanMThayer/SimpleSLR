@@ -4,8 +4,10 @@ import {
   authorEntries,
   buildSnowballGraph,
   flowGenerations,
+  packFigure,
   shortLabel,
   surnameOf,
+  wrapTitle,
 } from "./snowballGraph";
 
 function makeRec(overrides: Partial<RecordLite> & { id: string }): RecordLite {
@@ -233,5 +235,72 @@ describe("flowGenerations", () => {
     expect(genOf.get("n4")).toBe(5);
     expect(genOf.get("n5")).toBe(6);
     expect(genOf.get("n10")).toBe(6);
+  });
+});
+
+describe("wrapTitle", () => {
+  it("keeps short titles on one line", () => {
+    expect(wrapTitle("Digital government", 30, 3)).toEqual([
+      "Digital government",
+    ]);
+  });
+  it("wraps and truncates long titles with an ellipsis", () => {
+    const lines = wrapTitle(
+      "Analyzing the past to prepare for the future: writing a literature review in information systems research",
+      30,
+      3
+    );
+    expect(lines).toHaveLength(3);
+    lines.forEach((l) => expect(l.length).toBeLessThanOrEqual(31));
+    expect(lines[2].endsWith("…")).toBe(true);
+  });
+});
+
+describe("packFigure", () => {
+  it("leaves no overlapping node or label boxes and keeps the aspect ratio", () => {
+    // A cramped cluster: twenty labeled papers within a few map units.
+    const items = Array.from({ length: 20 }, (_, i) => ({
+      id: `n${i}`,
+      x: (i % 5) * 3,
+      y: Math.floor(i / 5) * 3,
+      r: 12,
+      labelW: 140,
+      labelH: 24,
+    }));
+    const { placed, viewBox } = packFigure(items, {
+      width: 1920,
+      height: 1000,
+      margin: 30,
+    });
+    expect(viewBox.w / viewBox.h).toBeCloseTo(1.92, 2);
+    const box = (i: number) => {
+      const p = placed[i];
+      return {
+        x0: p.x - 70,
+        x1: p.x + 70,
+        y0: p.y - 12,
+        y1: p.y + 12 + 4 + 24,
+      };
+    };
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = i + 1; j < placed.length; j++) {
+        const a = box(i);
+        const b = box(j);
+        const overlap =
+          Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.5 &&
+          Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5;
+        expect(overlap).toBe(false);
+      }
+    }
+  });
+  it("never zooms a tiny map in past the canvas", () => {
+    const { viewBox } = packFigure(
+      [
+        { id: "a", x: 0, y: 0, r: 10, labelW: 80, labelH: 20 },
+        { id: "b", x: 1, y: 0, r: 10, labelW: 80, labelH: 20 },
+      ],
+      { width: 1920, height: 1000, margin: 30 }
+    );
+    expect(viewBox.w).toBeGreaterThanOrEqual(1920 - 0.001);
   });
 });

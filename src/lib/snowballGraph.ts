@@ -348,3 +348,190 @@ export function nodeRadius(n: SnowballNode): number {
   if (n.isSeed) return Math.min(26, 14 + n.degree * 1.2);
   return Math.min(16, 6 + (n.degree - 1) * 2.5);
 }
+
+/**
+ * Word-wrap a title for a figure label: at most `maxLines` lines of
+ * roughly `maxChars` characters, with an ellipsis when cut short.
+ */
+export function wrapTitle(
+  title: string,
+  maxChars = 30,
+  maxLines = 3
+): string[] {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  let i = 0;
+  for (; i < words.length; i++) {
+    const w = words[i];
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= maxChars || !cur) {
+      cur = next;
+      continue;
+    }
+    lines.push(cur);
+    cur = w;
+    if (lines.length === maxLines) break;
+  }
+  if (lines.length < maxLines && cur) {
+    lines.push(cur);
+    cur = "";
+  }
+  const cut = i < words.length || cur !== "";
+  if (cut && lines.length > 0) {
+    const last = lines[lines.length - 1];
+    const room = Math.max(1, maxChars - 1);
+    lines[lines.length - 1] =
+      `${(last.length > room ? last.slice(0, room) : last).replace(/[\s,.;:]+$/, "")}…`;
+  }
+  // A single overlong word still gets clipped.
+  return lines.map((l) =>
+    l.length > maxChars + 1 ? `${l.slice(0, maxChars).trimEnd()}…` : l
+  );
+}
+
+export type FigureItem = {
+  id: string;
+  /** Layout position, in map units. */
+  x: number;
+  y: number;
+  /** Mark radius in figure pixels. */
+  r: number;
+  /** Label size in figure pixels (0 by 0 when unlabeled). */
+  labelW: number;
+  labelH: number;
+};
+
+export type PlacedItem = { id: string; x: number; y: number };
+
+/**
+ * Pack the visible map into a presentation figure: scale the layout
+ * to fill the canvas, then nudge marks apart until no node or label
+ * box overlaps another (a short rectangle relaxation that keeps each
+ * paper near where the map put it, so the graph keeps its shape).
+ * Returns positions in figure pixels and a viewBox fitted around
+ * everything at the canvas's aspect ratio. Fonts are sized in figure
+ * pixels by the caller, so labels stay readable however large or
+ * sparse the map is.
+ */
+export function packFigure(
+  items: FigureItem[],
+  canvas: { width: number; height: number; margin: number },
+  iterations = 500
+): {
+  placed: PlacedItem[];
+  viewBox: { x: number; y: number; w: number; h: number };
+} {
+  const { width, height, margin } = canvas;
+  if (items.length === 0) {
+    return { placed: [], viewBox: { x: 0, y: 0, w: width, h: height } };
+  }
+  const minX = Math.min(...items.map((d) => d.x));
+  const maxX = Math.max(...items.map((d) => d.x));
+  const minY = Math.min(...items.map((d) => d.y));
+  const maxY = Math.max(...items.map((d) => d.y));
+  const spanX = Math.max(1, maxX - minX);
+  const spanY = Math.max(1, maxY - minY);
+  // Leave room for the widest label and the tallest box at the edges.
+  const padX = Math.max(...items.map((d) => Math.max(d.r, d.labelW / 2)));
+  const padY = Math.max(...items.map((d) => d.r * 2 + d.labelH));
+  // Fill the wide canvas: each axis scales on its own (a force layout
+  // has no meaningful aspect ratio), within a factor of two of each
+  // other so the map keeps its overall shape.
+  let sx = Math.max(0.05, Math.min((width - 2 * margin - 2 * padX) / spanX, 6));
+  let sy = Math.max(0.05, Math.min((height - 2 * margin - padY) / spanY, 6));
+  if (sx > 2 * sy) sx = 2 * sy;
+  if (sy > 2 * sx) sy = 2 * sx;
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+
+  // Each box covers the mark plus the label hanging below it.
+  const gap = 6;
+  const boxes = items.map((d) => {
+    const ax = width / 2 + (d.x - cx) * sx;
+    const ay = height / 2 + (d.y - cy) * sy;
+    // Extra side room so neighboring labels never read as one line.
+    const w = Math.max(2 * d.r, d.labelW) + gap * 3;
+    const h = 2 * d.r + (d.labelH > 0 ? d.labelH + 4 : 0) + gap;
+    // Box center sits below the node center by (h/2 - r).
+    const off = h / 2 - d.r - gap / 2;
+    return { id: d.id, ax, ay, x: ax, y: ay, w, h, off };
+  });
+
+  for (let it = 0; it < iterations; it++) {
+    let moved = false;
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i];
+      for (let j = i + 1; j < boxes.length; j++) {
+        const b = boxes[j];
+        const dx = b.x - a.x;
+        const dy = b.y + b.off - (a.y + a.off);
+        const ox = (a.w + b.w) / 2 - Math.abs(dx);
+        if (ox <= 0) continue;
+        const oy = (a.h + b.h) / 2 - Math.abs(dy);
+        if (oy <= 0) continue;
+        moved = true;
+        // Separate along the axis that needs the smaller push; ties
+        // (identical positions) break on index so nothing stalls.
+        // Overlaps are weighed against the canvas size, so pushes go
+        // sideways where the wide canvas has room to spare.
+        if (ox / width < oy / height) {
+          const sx = (dx === 0 ? (i % 2 ? 1 : -1) : Math.sign(dx)) * (ox / 2);
+          a.x -= sx;
+          b.x += sx;
+        } else {
+          const sy = (dy === 0 ? (j % 2 ? 1 : -1) : Math.sign(dy)) * (oy / 2);
+          a.y -= sy;
+          b.y += sy;
+        }
+      }
+    }
+    // A gentle pull home keeps the map's shape; it fades out and stops
+    // at 60 percent, so the final iterations only resolve overlaps.
+    const pull = Math.max(0, 0.04 * (1 - it / (iterations * 0.6)));
+    for (const bx of boxes) {
+      bx.x += (bx.ax - bx.x) * pull;
+      bx.y += (bx.ay - bx.y) * pull;
+    }
+    if (!moved && it > 10) break;
+  }
+
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const b of boxes) {
+    x0 = Math.min(x0, b.x - b.w / 2);
+    x1 = Math.max(x1, b.x + b.w / 2);
+    y0 = Math.min(y0, b.y + b.off - b.h / 2);
+    y1 = Math.max(y1, b.y + b.off + b.h / 2);
+  }
+  x0 -= margin;
+  y0 -= margin;
+  x1 += margin;
+  y1 += margin;
+  // Never zoom in past the canvas: that would inflate the fonts.
+  let w = x1 - x0;
+  let h = y1 - y0;
+  if (w < width && h < height) {
+    x0 -= (width - w) / 2;
+    y0 -= (height - h) / 2;
+    w = width;
+    h = height;
+  }
+  // Grow the short side so the figure keeps the canvas aspect ratio.
+  const aspect = width / height;
+  if (w / h < aspect) {
+    const nw = h * aspect;
+    x0 -= (nw - w) / 2;
+    w = nw;
+  } else {
+    const nh = w / aspect;
+    y0 -= (nh - h) / 2;
+    h = nh;
+  }
+  return {
+    placed: boxes.map((b) => ({ id: b.id, x: b.x, y: b.y })),
+    viewBox: { x: x0, y: y0, w, h },
+  };
+}
