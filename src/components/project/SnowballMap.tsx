@@ -23,6 +23,7 @@ import { downloadFile, slugify } from "@/lib/export";
 import {
   buildSnowballGraph,
   flowGenerations,
+  placeLabels,
   mapStatus,
   nodeRadius,
   type BatchLite,
@@ -38,6 +39,7 @@ import {
   PALETTE,
   SOURCE_LABEL,
   STATUS_LABEL,
+  citingCited,
   edgePath,
 } from "./snowballMarks";
 
@@ -454,7 +456,7 @@ export default function SnowballMap({
     const maxX = Math.max(...xs) + pad;
     const minY = Math.min(...ys) - pad;
     const maxY = Math.max(...ys) + pad;
-    const k = Math.min(1.5, W / (maxX - minX), H / (maxY - minY));
+    const k = Math.min(1.25, W / (maxX - minX), H / (maxY - minY));
     setView({
       k,
       x: (W - (minX + maxX) * k) / 2,
@@ -474,7 +476,7 @@ export default function SnowballMap({
     // Repulsion and spacing grow with the number of papers on screen:
     // a handful of included papers sits close together, a full corpus
     // spreads out as before.
-    const density = Math.min(1, Math.max(0.3, count / 120));
+    const density = Math.min(1, Math.max(0.6, count / 120));
     seeds.forEach((s, i) => {
       const a = (i / Math.max(1, seeds.length)) * 2 * Math.PI;
       const r = seeds.length > 1 ? (Math.min(W, H) / 4) * density : 0;
@@ -501,7 +503,7 @@ export default function SnowballMap({
         forceLink<SnowballNode, SnowballEdge>(visibleEdges)
           .id((d) => d.id)
           .distance((e) =>
-            (e.direction === "backward" ? 80 : 100) * (0.85 + 0.15 * density)
+            e.direction === "backward" ? 95 : 120
           )
           .strength(0.5)
       )
@@ -515,7 +517,7 @@ export default function SnowballMap({
         "collide",
         // Small maps label every paper, so leave room for the labels.
         forceCollide<SnowballNode>(
-          (d) => nodeRadius(d) + (count <= 40 ? 22 : 6)
+          (d) => nodeRadius(d) + (count <= 60 ? 26 : 10)
         )
       )
       .force(
@@ -529,14 +531,14 @@ export default function SnowballMap({
             ? d.year
               ? 0.55
               : 0.08
-            : 0.045 + 0.01 * (1 - density)
+            : 0.04
         )
       )
       .force(
         "y",
         // The canvas is wide: pull harder vertically so small maps
         // spread sideways and fill it.
-        forceY<SnowballNode>(H / 2).strength(0.06 + 0.12 * (1 - density))
+        forceY<SnowballNode>(H / 2).strength(0.07 + 0.08 * (1 - density))
       );
     sim.stop();
     for (let i = 0; i < 300; i++) sim.tick();
@@ -676,6 +678,53 @@ export default function SnowballMap({
       sharedPapers,
     };
   }, [nodes, edges, nodeById, directionPass, statusOn, scope]);
+
+  // Labels keep a constant on-screen size, so zooming in makes room
+  // for more of them. Placement is recomputed per zoom step and after
+  // the layout settles; a label that would cover another label, a
+  // paper, or more than one arrow is left off until there is room.
+  const kStep = Math.round(view.k * 20) / 20;
+  const labelPlan = useMemo(() => {
+    if (layout === "yield") return new Map();
+    const k = Math.max(0.2, kStep);
+    const segments: { x1: number; y1: number; x2: number; y2: number }[] =
+      [];
+    visibleEdges.forEach((e) => {
+      const ends = citingCited(e);
+      if (!ends) return;
+      const [a, b] = ends;
+      const ax = a.x ?? 0;
+      const ay = a.y ?? 0;
+      const bx = b.x ?? 0;
+      const by = b.y ?? 0;
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / len;
+      const uy = (by - ay) / len;
+      // Curve midpoint of the 8 percent bow drawn by edgePath.
+      const mx = (ax + bx) / 2 - uy * len * 0.04;
+      const my = (ay + by) / 2 + ux * len * 0.04;
+      segments.push({ x1: ax, y1: ay, x2: mx, y2: my });
+      segments.push({ x1: mx, y1: my, x2: bx, y2: by });
+    });
+    return placeLabels(
+      visibleNodes.map((n) => {
+        const font = (n.isSeed ? 13.5 : 12.5) / k;
+        return {
+          id: n.id,
+          x: n.x ?? 0,
+          y: n.y ?? 0,
+          r: nodeRadius(n),
+          w: n.label.length * font * (n.isSeed ? 0.6 : 0.55),
+          h: font * 1.2,
+          priority: (n.isSeed ? 1000 : 0) + n.degree,
+          always: n.isSeed,
+        };
+      }),
+      segments
+    );
+    // figVersion marks settled positions (they mutate in place).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleNodes, visibleEdges, kStep, layout, figVersion]);
 
   const neighborhood = useMemo(() => {
     const focus = selectedId ?? hoverId;
@@ -1557,24 +1606,35 @@ export default function SnowballMap({
                         />
                       )}
                       <NodeShape n={n} pal={pal} />
-                      {(n.isSeed ||
-                        view.k >= 1.2 ||
-                        visibleNodes.length <= 40 ||
-                        n.id === hoverId ||
-                        n.id === selectedId) && (
-                        <text
-                          y={nodeRadius(n) + 13}
-                          textAnchor="middle"
-                          fontSize={n.isSeed ? 12.5 : 11}
-                          fontWeight={n.isSeed ? 600 : 400}
-                          fill={pal.label}
-                          stroke={pal.surface}
-                          strokeWidth={3}
-                          paintOrder="stroke"
-                        >
-                          {n.label}
-                        </text>
-                      )}
+                      {(() => {
+                        const spot =
+                          labelPlan.get(n.id) ??
+                          (n.id === hoverId || n.id === selectedId
+                            ? {
+                                dx: 0,
+                                dy: nodeRadius(n) + 3 + 10 / view.k,
+                                anchor: "middle" as const,
+                              }
+                            : null);
+                        if (!spot) return null;
+                        const font = (n.isSeed ? 13.5 : 12.5) / view.k;
+                        return (
+                          <text
+                            x={spot.dx}
+                            y={spot.dy}
+                            textAnchor={spot.anchor}
+                            fontSize={font}
+                            fontWeight={n.isSeed ? 600 : 400}
+                            fill={n.isSeed ? pal.ink : pal.label}
+                            stroke={pal.surface}
+                            strokeWidth={2.5 / view.k}
+                            strokeOpacity={0.85}
+                            paintOrder="stroke"
+                          >
+                            {n.label}
+                          </text>
+                        );
+                      })()}
                     </g>
                   ))}
               </g>

@@ -535,3 +535,163 @@ export function packFigure(
     viewBox: { x: x0, y: y0, w, h },
   };
 }
+
+export type LabelSpot = {
+  dx: number;
+  dy: number;
+  anchor: "middle" | "start" | "end";
+};
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+function boxesOverlap(a: Box, b: Box): boolean {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+
+/** Whether a line segment passes through a box (Liang-Barsky clip). */
+export function segmentHitsBox(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  b: Box
+): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const clip = (p: number, q: number): boolean => {
+    if (p === 0) return q >= 0;
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) return false;
+      if (t > t0) t0 = t;
+    } else {
+      if (t < t0) return false;
+      if (t < t1) t1 = t;
+    }
+    return true;
+  };
+  return (
+    clip(-dx, x1 - b.x0) &&
+    clip(dx, b.x1 - x1) &&
+    clip(-dy, y1 - b.y0) &&
+    clip(dy, b.y1 - y1)
+  );
+}
+
+/**
+ * Greedy label placement for the on-screen map. Papers are labeled in
+ * priority order (seeds first, then the best connected); each label
+ * tries below, above, right, and left of its mark and takes the spot
+ * that covers no other label or mark and crosses the fewest arrows.
+ * A label with no clean spot is left off (hovering still shows it),
+ * so labels never pile on top of each other or bury the arrows.
+ * Seeds and `always` ids are placed even when every spot is busy.
+ */
+export function placeLabels(
+  items: {
+    id: string;
+    x: number;
+    y: number;
+    r: number;
+    w: number;
+    h: number;
+    priority: number;
+    always?: boolean;
+  }[],
+  segments: { x1: number; y1: number; x2: number; y2: number }[],
+  maxCrossings = 1
+): Map<string, LabelSpot> {
+  const out = new Map<string, LabelSpot>();
+  const marks: (Box & { id: string })[] = items.map((d) => ({
+    id: d.id,
+    x0: d.x - d.r,
+    x1: d.x + d.r,
+    y0: d.y - d.r,
+    y1: d.y + d.r,
+  }));
+  const placed: Box[] = [];
+  const order = [...items].sort((a, b) => b.priority - a.priority);
+  for (const d of order) {
+    const pad = 3;
+    const spots: (LabelSpot & { box: Box; pref: number })[] = [
+      {
+        dx: 0,
+        dy: d.r + pad + d.h * 0.8,
+        anchor: "middle",
+        box: {
+          x0: d.x - d.w / 2,
+          x1: d.x + d.w / 2,
+          y0: d.y + d.r + pad,
+          y1: d.y + d.r + pad + d.h,
+        },
+        pref: 0,
+      },
+      {
+        dx: 0,
+        dy: -d.r - pad - d.h * 0.2,
+        anchor: "middle",
+        box: {
+          x0: d.x - d.w / 2,
+          x1: d.x + d.w / 2,
+          y0: d.y - d.r - pad - d.h,
+          y1: d.y - d.r - pad,
+        },
+        pref: 0.1,
+      },
+      {
+        dx: d.r + pad + 1,
+        dy: d.h * 0.3,
+        anchor: "start",
+        box: {
+          x0: d.x + d.r + pad,
+          x1: d.x + d.r + pad + d.w,
+          y0: d.y - d.h / 2,
+          y1: d.y + d.h / 2,
+        },
+        pref: 0.2,
+      },
+      {
+        dx: -d.r - pad - 1,
+        dy: d.h * 0.3,
+        anchor: "end",
+        box: {
+          x0: d.x - d.r - pad - d.w,
+          x1: d.x - d.r - pad,
+          y0: d.y - d.h / 2,
+          y1: d.y + d.h / 2,
+        },
+        pref: 0.3,
+      },
+    ];
+    let best: (typeof spots)[number] | null = null;
+    let bestCost = Infinity;
+    let fallback: (typeof spots)[number] | null = null;
+    let fallbackCost = Infinity;
+    for (const s of spots) {
+      let crossings = 0;
+      for (const g of segments) {
+        if (segmentHitsBox(g.x1, g.y1, g.x2, g.y2, s.box)) crossings++;
+      }
+      const blocked =
+        placed.some((p) => boxesOverlap(p, s.box)) ||
+        marks.some((m) => m.id !== d.id && boxesOverlap(m, s.box));
+      const cost = crossings + s.pref + (blocked ? 100 : 0);
+      if (cost < fallbackCost) {
+        fallbackCost = cost;
+        fallback = s;
+      }
+      if (blocked || crossings > maxCrossings) continue;
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = s;
+      }
+    }
+    const pick = best ?? (d.always ? fallback : null);
+    if (!pick) continue;
+    placed.push(pick.box);
+    out.set(d.id, { dx: pick.dx, dy: pick.dy, anchor: pick.anchor });
+  }
+  return out;
+}

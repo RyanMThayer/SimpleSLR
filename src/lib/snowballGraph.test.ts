@@ -5,6 +5,7 @@ import {
   buildSnowballGraph,
   flowGenerations,
   packFigure,
+  placeLabels,
   shortLabel,
   surnameOf,
   wrapTitle,
@@ -302,5 +303,25 @@ describe("packFigure", () => {
       { width: 1920, height: 1000, margin: 30 }
     );
     expect(viewBox.w).toBeGreaterThanOrEqual(1920 - 0.001);
+  });
+});
+
+describe("placeLabels", () => {
+  it("moves a label off an arrow and drops one with no free spot", () => {
+    const spots = placeLabels(
+      [
+        { id: "seed", x: 0, y: 0, r: 10, w: 60, h: 12, priority: 10, always: true },
+        // Sits right below the seed: every spot of its label is taken
+        // by the seed's mark or label.
+        { id: "close", x: 0, y: 14, r: 4, w: 60, h: 12, priority: 1 },
+      ],
+      // An arrow running straight down from the seed.
+      [{ x1: 0, y1: 0, x2: 0, y2: 200 }],
+      0
+    );
+    const seed = spots.get("seed");
+    expect(seed).toBeDefined();
+    expect(seed?.dy).toBeLessThan(0);
+    expect(spots.has("close")).toBe(false);
   });
 });
