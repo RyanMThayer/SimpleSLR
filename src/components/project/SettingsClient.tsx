@@ -10,6 +10,7 @@ import AiTransparency from "@/components/project/AiTransparency";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
 import OpenProjectCard from "@/components/project/OpenProjectCard";
 import ZoteroCard from "@/components/project/ZoteroCard";
+import { resyncOpenProject } from "@/components/project/OpenProjectAutoSync";
 import SnowballRuleBar from "@/components/project/SnowballRuleBar";
 import { noAutofill } from "@/lib/ui";
 
@@ -105,6 +106,9 @@ export default function SettingsClient({
     }
     setReqTa(nextTa);
     setReqFt(nextFt);
+    // Quotas decide which records count as screened, so OpenProject
+    // progress follows the new rule straight away.
+    resyncOpenProject(project.id);
     setReqMsg("Saved. Screening queues follow the new rule on next load.");
   }
 
@@ -168,6 +172,7 @@ export default function SettingsClient({
     if (patch.appraisal_independent !== undefined) {
       setAppraisalInd(patch.appraisal_independent);
     }
+    resyncOpenProject(project.id);
     setAppraisalMsg(done);
   }
 

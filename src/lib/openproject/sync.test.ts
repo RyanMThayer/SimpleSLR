@@ -127,12 +127,39 @@ describe("syncProject", () => {
     expect(rpcs.find((r) => r.name === "openproject_record_push")!.args.p_progress_writable).toBe(false);
   });
 
-  it("skips when synced recently unless forced", async () => {
+  it("skips when synced recently and progress is unchanged", async () => {
     const calls = fakeOpenProject();
     const t = tables();
     t.openproject_links[0].last_pushed_at = new Date().toISOString() as unknown as null;
+    t.openproject_stages[0].last_pct = 25 as unknown as null;
     const { client } = fakeSupabase(t);
     expect((await syncProject(client, PID)).skipped).toBe(true);
     expect(calls).toHaveLength(0);
+  });
+
+  it("pushes right away when a settings change moves progress, even inside the throttle", async () => {
+    // Independent screening was on (2 opinions needed), so the last push
+    // sent 0 %. Turned off again, the single opinions settle the records.
+    const calls = fakeOpenProject();
+    const t = tables();
+    t.openproject_links[0].last_pushed_at = new Date().toISOString() as unknown as null;
+    t.openproject_stages[0].last_pct = 0 as unknown as null;
+    t.openproject_stages[0].last_status = "not_started" as unknown as null;
+    t.screening_decisions = t.records.map((r) => ({ project_id: PID, record_id: r.id, decision: "exclude", stage: "title_abstract" }));
+    const { client, rpcs } = fakeSupabase(t);
+    const res = await syncProject(client, PID);
+    expect(res.skipped).toBeUndefined();
+    const patches = calls.filter((c) => c.method === "PATCH");
+    expect(patches[0]).toMatchObject({ url: expect.stringContaining("/work_packages/101"), body: { percentageDone: 100, _links: { status: { href: "/api/v3/statuses/12" } } } });
+    expect(rpcs.find((r) => r.name === "openproject_record_push")!.args).toMatchObject({ p_stages: [{ stage: "title_abstract", pct: 100, status: "done" }] });
+  });
+
+  it("counts records below the independent screening quota as unscreened", async () => {
+    fakeOpenProject();
+    const t = tables();
+    t.projects[0].required_opinions_ta = 2;
+    const { client, rpcs } = fakeSupabase(t);
+    await syncProject(client, PID, { force: true });
+    expect(rpcs.find((r) => r.name === "openproject_record_push")!.args).toMatchObject({ p_stages: [{ stage: "title_abstract", pct: 0 }] });
   });
 });

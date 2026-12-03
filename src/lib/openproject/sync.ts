@@ -25,6 +25,7 @@ import {
   type OpStageRow,
   type OpWorkPackage,
   type PulledSchedule,
+  type StageProgress,
   type StatusPhase,
 } from "./stages";
 
@@ -143,6 +144,20 @@ async function pushOne(
   }
 }
 
+/**
+ * Whether any stage's progress differs from what the last push sent
+ * (or a stage was never pushed), so the throttle must not hold it back.
+ */
+export function progressChanged(
+  stored: Pick<OpStageRow, "stage" | "last_pct">[],
+  current: StageProgress[]
+): boolean {
+  return stored.some((s) => {
+    const p = current.find((x) => x.stage === s.stage);
+    return p !== undefined && s.last_pct !== p.pct;
+  });
+}
+
 /** Full sync for one review: pull the schedule, then push progress. */
 export async function syncProject(
   supabase: SupabaseClient,
@@ -151,10 +166,26 @@ export async function syncProject(
 ): Promise<SyncResult> {
   const { link, stages } = await loadLink(supabase, projectId);
   if (!link) return { ok: false, pushed: 0, comments: 0, warnings: [], error: "This review is not linked to OpenProject." };
+
+  // Progress from the review's own counts, under the project's current
+  // settings (independent screening quotas, appraisal, snowball rule).
+  // Worked out before the throttle so a change in progress, from
+  // screening or from a settings change such as turning independent
+  // screening off again, always reaches OpenProject.
+  const { data: project } = await supabase
+    .from("projects")
+    // "*" so the snowballing rule columns (0035) are optional.
+    .select("*")
+    .eq("id", projectId)
+    .maybeSingle();
+  const counts = await gatherCounts(supabase, project ?? { id: projectId });
+  const progresses = stages.map((s) => stageProgress(s.stage, counts, s.manual_done));
+
   if (
     !opts.force &&
     link.last_pushed_at &&
-    Date.now() - Date.parse(link.last_pushed_at) < THROTTLE_MS
+    Date.now() - Date.parse(link.last_pushed_at) < THROTTLE_MS &&
+    !progressChanged(stages, progresses)
   ) {
     return { ok: true, skipped: true, pushed: 0, comments: 0, warnings: [] };
   }
@@ -205,21 +236,13 @@ export async function syncProject(
     p_stages: [...fetched.values()].map(scheduleOf),
   });
 
-  // ---- Push: progress from the review's own counts.
-  const { data: project } = await supabase
-    .from("projects")
-    // "*" so the snowballing rule columns (0035) are optional.
-    .select("*")
-    .eq("id", projectId)
-    .maybeSingle();
-  const counts = await gatherCounts(supabase, project ?? { id: projectId });
+  // ---- Push: the progress worked out above.
   const writable = { value: link.progress_writable };
   if (writable.value === null) writable.value = await progressWritable(op, parent);
 
   let pushed = 0;
   let comments = 0;
   const records: { stage: string; pct: number; status: string; comment_pct: number | null; summary: string }[] = [];
-  const progresses = stages.map((s) => stageProgress(s.stage, counts, s.manual_done));
   for (const s of stages) {
     const p = progresses.find((x) => x.stage === s.stage)!;
     const wp = fetched.get(s.stage);
