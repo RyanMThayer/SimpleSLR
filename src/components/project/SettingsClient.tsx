@@ -6,6 +6,7 @@ import ApiKeysCard from "@/components/project/ApiKeysCard";
 import TeamCard from "@/components/project/TeamCard";
 import type { Project } from "@/lib/types";
 import { aiEnabled } from "@/lib/projectSettings";
+import AiTransparency from "@/components/project/AiTransparency";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
 import OpenProjectCard from "@/components/project/OpenProjectCard";
 import ZoteroCard from "@/components/project/ZoteroCard";
@@ -523,6 +524,7 @@ export default function SettingsClient({
               {aiMsg && <span className={ok}>{aiMsg}</span>}
             </div>
             {ai && <ApiKeysCard />}
+            <AiTransparency project={project} />
           </section>
 
           <section hidden={tab !== "integrations"} aria-label="Integrations">
@@ -579,7 +581,7 @@ const SECTIONS = [
   { id: "general", label: "General", blurb: "Name and registration" },
   { id: "team", label: "Team", blurb: "Members and roles" },
   { id: "screening", label: "Screening", blurb: "Reviewers, appraisal, snowballing" },
-  { id: "ai", label: "AI", blurb: "AI on or off, API keys" },
+  { id: "ai", label: "AI", blurb: "Settings, prompts, disclosure" },
   { id: "integrations", label: "Integrations", blurb: "OpenProject and Zotero" },
 ] as const;
 
