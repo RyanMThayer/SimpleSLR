@@ -23,6 +23,7 @@ import { downloadFile, slugify } from "@/lib/export";
 import {
   buildSnowballGraph,
   flowGenerations,
+  placeLabels,
   mapStatus,
   nodeRadius,
   type BatchLite,
@@ -30,9 +31,17 @@ import {
   type RecordLite,
   type SnowballEdge,
   type SnowballNode,
-  type SourceKind,
 } from "@/lib/snowballGraph";
 import type { Project, Stage } from "@/lib/types";
+import SnowballFigure from "./SnowballFigure";
+import {
+  NodeShape,
+  PALETTE,
+  SOURCE_LABEL,
+  STATUS_LABEL,
+  citingCited,
+  edgePath,
+} from "./snowballMarks";
 
 /**
  * The citation map: every snowball round drawn as one consolidated
@@ -54,44 +63,6 @@ import type { Project, Stage } from "@/lib/types";
 const W = 1200;
 const H = 760;
 
-const PALETTE = {
-  light: {
-    included: "#059669",
-    excluded: "#dc2626",
-    screening: "#0284c7",
-    ink: "#18181b",
-    edge: "#a8a29e",
-    label: "#3f3f46",
-    surface: "#fafafa",
-    grid: "#d4d4d8",
-  },
-  dark: {
-    included: "#059669",
-    excluded: "#ef4444",
-    screening: "#0284c7",
-    ink: "#fafafa",
-    edge: "#52525b",
-    label: "#a1a1aa",
-    surface: "#18181b",
-    grid: "#3f3f46",
-  },
-};
-type Pal = (typeof PALETTE)["light"];
-
-const STATUS_LABEL: Record<MapStatus, string> = {
-  included: "included",
-  excluded: "excluded",
-  conflict: "conflict",
-  screening: "not screened yet",
-};
-
-const SOURCE_LABEL: Record<SourceKind, string> = {
-  openalex: "OpenAlex",
-  file: "database export file",
-  manual: "manual entry",
-  screening: "screening corpus",
-};
-
 function useIsDark(): boolean {
   const [dark, setDark] = useState(false);
   useEffect(() => {
@@ -103,94 +74,6 @@ function useIsDark(): boolean {
     return () => mo.disconnect();
   }, []);
   return dark;
-}
-
-function fillOf(n: SnowballNode, pal: Pal): string {
-  return n.status === "conflict" ? pal.included : pal[n.status];
-}
-
-/** Node mark: shape by source, split fill for conflicts, ring for seeds. */
-function NodeShape({ n, pal }: { n: SnowballNode; pal: Pal }) {
-  const r = nodeRadius(n);
-  const fill = fillOf(n, pal);
-  const common = {
-    stroke: n.isSeed ? pal.ink : pal.surface,
-    strokeWidth: n.isSeed ? 2.5 : 1.25,
-  };
-  if (n.status === "conflict") {
-    return (
-      <g>
-        <path
-          d={`M 0 ${-r} A ${r} ${r} 0 0 0 0 ${r} Z`}
-          fill={pal.included}
-          {...common}
-        />
-        <path
-          d={`M 0 ${-r} A ${r} ${r} 0 0 1 0 ${r} Z`}
-          fill={pal.excluded}
-          {...common}
-        />
-      </g>
-    );
-  }
-  if (!n.isSeed && n.source === "file") {
-    const s = r * 1.72;
-    return (
-      <rect
-        x={-s / 2}
-        y={-s / 2}
-        width={s}
-        height={s}
-        rx={3}
-        fill={fill}
-        {...common}
-      />
-    );
-  }
-  if (!n.isSeed && n.source === "manual") {
-    return (
-      <path
-        d={`M 0 ${-r * 1.2} L ${r * 1.2} 0 L 0 ${r * 1.2} L ${-r * 1.2} 0 Z`}
-        fill={fill}
-        {...common}
-      />
-    );
-  }
-  return <circle r={r} fill={fill} {...common} />;
-}
-
-/**
- * Curved edge path drawn from the CITING paper to the CITED one, bowed
- * slightly and trimmed so the arrowhead rests at the target's rim.
- */
-function edgePath(e: SnowballEdge): string | null {
-  const s = e.source as SnowballNode;
-  const t = e.target as SnowballNode;
-  if (typeof s === "string" || typeof t === "string") return null;
-  // backward: seed cites the candidate -> seed(source) to record(target).
-  // forward: the candidate cites the seed -> record to seed.
-  const from = e.direction === "backward" ? s : t;
-  const to = e.direction === "backward" ? t : s;
-  const x1 = from.x ?? 0;
-  const y1 = from.y ?? 0;
-  const x2 = to.x ?? 0;
-  const y2 = to.y ?? 0;
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const trimA = nodeRadius(from) + 2;
-  const trimB = nodeRadius(to) + 7;
-  if (len <= trimA + trimB) return null;
-  const ux = dx / len;
-  const uy = dy / len;
-  const ax = x1 + ux * trimA;
-  const ay = y1 + uy * trimA;
-  const bx = x2 - ux * trimB;
-  const by = y2 - uy * trimB;
-  // Perpendicular bow, 8 percent of the span.
-  const mx = (ax + bx) / 2 - uy * len * 0.08;
-  const my = (ay + by) / 2 + ux * len * 0.08;
-  return `M ${ax} ${ay} Q ${mx} ${my} ${bx} ${by}`;
 }
 
 function truncateLabel(s: string, max: number): string {
@@ -237,6 +120,10 @@ export default function SnowballMap({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frame, setFrame] = useState(0);
   const [draggingNode, setDraggingNode] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  // Bumped when node positions settle, so the slide figure re-packs
+  // after a re-layout or a drag (not on every animation frame).
+  const [figVersion, setFigVersion] = useState(0);
   const isDark = useIsDark();
   const pal = isDark ? PALETTE.dark : PALETTE.light;
 
@@ -390,112 +277,6 @@ export default function SnowballMap({
   }, [load]);
 
   // ------------------------------------------------------------------
-  // Layout and framing
-  // ------------------------------------------------------------------
-  const yearScale = useMemo(() => {
-    const years = (data?.nodes ?? [])
-      .map((n) => n.year)
-      .filter((y): y is number => y !== null && y > 1800);
-    if (years.length < 2) return null;
-    const min = Math.min(...years);
-    const max = Math.max(...years);
-    if (min === max) return null;
-    return {
-      min,
-      max,
-      x: (y: number) => 90 + ((y - min) / (max - min)) * (W - 220),
-    };
-  }, [data]);
-
-  const fitView = useCallback(() => {
-    const ns = data?.nodes ?? [];
-    if (ns.length === 0) {
-      setView({ x: 0, y: 0, k: 1 });
-      return;
-    }
-    const pad = 70;
-    const xs = ns.map((n) => n.x ?? 0);
-    const ys = ns.map((n) => n.y ?? 0);
-    const minX = Math.min(...xs) - pad;
-    const maxX = Math.max(...xs) + pad;
-    const minY = Math.min(...ys) - pad;
-    const maxY = Math.max(...ys) + pad;
-    const k = Math.min(2, W / (maxX - minX), H / (maxY - minY));
-    setView({
-      k,
-      x: (W - (minX + maxX) * k) / 2,
-      y: (H - (minY + maxY) * k) / 2,
-    });
-  }, [data]);
-
-  useEffect(() => {
-    if (!data || data.nodes.length === 0) return;
-    // The yield view is a plain chart with no physics; keep the last
-    // network positions untouched for when the user switches back.
-    if (layout === "yield") return;
-    const nodes = data.nodes;
-    const seeds = nodes.filter((n) => n.isSeed);
-    const bySeed = new Map<string, SnowballNode>(seeds.map((s) => [s.id, s]));
-    seeds.forEach((s, i) => {
-      const a = (i / Math.max(1, seeds.length)) * 2 * Math.PI;
-      const r = seeds.length > 1 ? Math.min(W, H) / 4 : 0;
-      s.x = W / 2 + r * Math.cos(a);
-      s.y = H / 2 + r * Math.sin(a);
-    });
-    const firstSeedOf = new Map<string, string>();
-    data.edges.forEach((e) => {
-      if (!firstSeedOf.has(e.recordId)) firstSeedOf.set(e.recordId, e.seedId);
-    });
-    nodes
-      .filter((n) => !n.isSeed)
-      .forEach((n, i) => {
-        const seed = bySeed.get(firstSeedOf.get(n.id) ?? "");
-        const a = (i * 2.399963) % (2 * Math.PI);
-        n.x = (seed?.x ?? W / 2) + 90 * Math.cos(a);
-        n.y = (seed?.y ?? H / 2) + 90 * Math.sin(a);
-      });
-
-    simRef.current?.stop();
-    const sim = forceSimulation<SnowballNode, SnowballEdge>(nodes)
-      .force(
-        "link",
-        forceLink<SnowballNode, SnowballEdge>(data.edges)
-          .id((d) => d.id)
-          .distance((e) => (e.direction === "backward" ? 85 : 115))
-          .strength(0.5)
-      )
-      .force(
-        "charge",
-        forceManyBody<SnowballNode>().strength((d) => (d.isSeed ? -420 : -70))
-      )
-      .force(
-        "collide",
-        forceCollide<SnowballNode>((d) => nodeRadius(d) + 6)
-      )
-      .force(
-        "x",
-        forceX<SnowballNode>((d) =>
-          layout === "timeline" && yearScale && d.year
-            ? yearScale.x(d.year)
-            : W / 2
-        ).strength((d) =>
-          layout === "timeline" && yearScale ? (d.year ? 0.55 : 0.08) : 0.045
-        )
-      )
-      .force("y", forceY<SnowballNode>(H / 2).strength(0.06));
-    sim.stop();
-    for (let i = 0; i < 300; i++) sim.tick();
-    sim.on("tick", () => setFrame((f) => f + 1));
-    simRef.current = sim;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFrame((f) => f + 1);
-    fitView();
-    return () => {
-      sim.stop();
-    };
-  }, [data, layout, yearScale, fitView]);
-
-  // ------------------------------------------------------------------
   // Interaction
   // ------------------------------------------------------------------
   const zoomAt = useCallback((factor: number, px: number, py: number) => {
@@ -572,6 +353,7 @@ export default function SnowballMap({
       }
       simRef.current?.alphaTarget(0);
       setDraggingNode(false);
+      if (d.moved) setTimeout(() => setFigVersion((v) => v + 1), 900);
       if (!d.moved) setSelectedId((s) => (s === d.id ? null : d.id));
     } else if (d.panning && !d.moved) {
       setSelectedId(null);
@@ -620,13 +402,157 @@ export default function SnowballMap({
     );
   }, [nodes, edges, statusOn, directionPass, scope]);
 
-  const edgeVisible = (e: SnowballEdge) =>
-    directionPass(e) && visibleIds.has(e.seedId) && visibleIds.has(e.recordId);
+  const visibleNodes = useMemo(
+    () => nodes.filter((n) => visibleIds.has(n.id)),
+    [nodes, visibleIds]
+  );
+  const visibleEdges = useMemo(
+    () =>
+      edges.filter(
+        (e) =>
+          directionPass(e) &&
+          visibleIds.has(e.seedId) &&
+          visibleIds.has(e.recordId)
+      ),
+    [edges, directionPass, visibleIds]
+  );
 
   const nodeById = useMemo(
     () => new Map(nodes.map((n) => [n.id, n])),
     [nodes]
   );
+
+  // ------------------------------------------------------------------
+  // Layout and framing
+  // ------------------------------------------------------------------
+  // Layout runs over the VISIBLE papers only, so narrowing the
+  // filters (say, to included papers) re-packs the map tightly instead
+  // of leaving holes where hidden papers used to sit.
+  const yearScale = useMemo(() => {
+    const years = visibleNodes
+      .map((n) => n.year)
+      .filter((y): y is number => y !== null && y > 1800);
+    if (years.length < 2) return null;
+    const min = Math.min(...years);
+    const max = Math.max(...years);
+    if (min === max) return null;
+    return {
+      min,
+      max,
+      x: (y: number) => 90 + ((y - min) / (max - min)) * (W - 220),
+    };
+  }, [visibleNodes]);
+
+  const fitView = useCallback(() => {
+    const ns = visibleNodes;
+    if (ns.length === 0) {
+      setView({ x: 0, y: 0, k: 1 });
+      return;
+    }
+    const pad = 60;
+    const xs = ns.map((n) => n.x ?? 0);
+    const ys = ns.map((n) => n.y ?? 0);
+    const minX = Math.min(...xs) - pad;
+    const maxX = Math.max(...xs) + pad;
+    const minY = Math.min(...ys) - pad;
+    const maxY = Math.max(...ys) + pad;
+    const k = Math.min(1.25, W / (maxX - minX), H / (maxY - minY));
+    setView({
+      k,
+      x: (W - (minX + maxX) * k) / 2,
+      y: (H - (minY + maxY) * k) / 2,
+    });
+  }, [visibleNodes]);
+
+  useEffect(() => {
+    if (visibleNodes.length === 0) return;
+    // The yield view is a plain chart with no physics; keep the last
+    // network positions untouched for when the user switches back.
+    if (layout === "yield") return;
+    const nodes = visibleNodes;
+    const count = nodes.length;
+    const seeds = nodes.filter((n) => n.isSeed);
+    const bySeed = new Map<string, SnowballNode>(seeds.map((s) => [s.id, s]));
+    // Repulsion and spacing grow with the number of papers on screen:
+    // a handful of included papers sits close together, a full corpus
+    // spreads out as before.
+    const density = Math.min(1, Math.max(0.6, count / 120));
+    seeds.forEach((s, i) => {
+      const a = (i / Math.max(1, seeds.length)) * 2 * Math.PI;
+      const r = seeds.length > 1 ? (Math.min(W, H) / 4) * density : 0;
+      s.x = W / 2 + r * Math.cos(a);
+      s.y = H / 2 + r * Math.sin(a);
+    });
+    const firstSeedOf = new Map<string, string>();
+    visibleEdges.forEach((e) => {
+      if (!firstSeedOf.has(e.recordId)) firstSeedOf.set(e.recordId, e.seedId);
+    });
+    nodes
+      .filter((n) => !n.isSeed)
+      .forEach((n, i) => {
+        const seed = bySeed.get(firstSeedOf.get(n.id) ?? "");
+        const a = (i * 2.399963) % (2 * Math.PI);
+        n.x = (seed?.x ?? W / 2) + 70 * Math.cos(a);
+        n.y = (seed?.y ?? H / 2) + 70 * Math.sin(a);
+      });
+
+    simRef.current?.stop();
+    const sim = forceSimulation<SnowballNode, SnowballEdge>(nodes)
+      .force(
+        "link",
+        forceLink<SnowballNode, SnowballEdge>(visibleEdges)
+          .id((d) => d.id)
+          .distance((e) =>
+            e.direction === "backward" ? 95 : 120
+          )
+          .strength(0.5)
+      )
+      .force(
+        "charge",
+        forceManyBody<SnowballNode>().strength((d) =>
+          d.isSeed ? -420 * density : -70
+        )
+      )
+      .force(
+        "collide",
+        // Small maps label every paper, so leave room for the labels.
+        forceCollide<SnowballNode>(
+          (d) => nodeRadius(d) + (count <= 60 ? 26 : 10)
+        )
+      )
+      .force(
+        "x",
+        forceX<SnowballNode>((d) =>
+          layout === "timeline" && yearScale && d.year
+            ? yearScale.x(d.year)
+            : W / 2
+        ).strength((d) =>
+          layout === "timeline" && yearScale
+            ? d.year
+              ? 0.55
+              : 0.08
+            : 0.04
+        )
+      )
+      .force(
+        "y",
+        // The canvas is wide: pull harder vertically so small maps
+        // spread sideways and fill it.
+        forceY<SnowballNode>(H / 2).strength(0.07 + 0.08 * (1 - density))
+      );
+    sim.stop();
+    for (let i = 0; i < 300; i++) sim.tick();
+    sim.on("tick", () => setFrame((f) => f + 1));
+    simRef.current = sim;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFrame((f) => f + 1);
+    setFigVersion((v) => v + 1);
+    fitView();
+    return () => {
+      sim.stop();
+    };
+  }, [visibleNodes, visibleEdges, layout, yearScale, fitView]);
+
 
   // The flow view's data: the search process ROUND BY ROUND. Round 1
   // sources are the true seeds (papers the database arm surfaced);
@@ -752,6 +678,53 @@ export default function SnowballMap({
       sharedPapers,
     };
   }, [nodes, edges, nodeById, directionPass, statusOn, scope]);
+
+  // Labels keep a constant on-screen size, so zooming in makes room
+  // for more of them. Placement is recomputed per zoom step and after
+  // the layout settles; a label that would cover another label, a
+  // paper, or more than one arrow is left off until there is room.
+  const kStep = Math.round(view.k * 20) / 20;
+  const labelPlan = useMemo(() => {
+    if (layout === "yield") return new Map();
+    const k = Math.max(0.2, kStep);
+    const segments: { x1: number; y1: number; x2: number; y2: number }[] =
+      [];
+    visibleEdges.forEach((e) => {
+      const ends = citingCited(e);
+      if (!ends) return;
+      const [a, b] = ends;
+      const ax = a.x ?? 0;
+      const ay = a.y ?? 0;
+      const bx = b.x ?? 0;
+      const by = b.y ?? 0;
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / len;
+      const uy = (by - ay) / len;
+      // Curve midpoint of the 8 percent bow drawn by edgePath.
+      const mx = (ax + bx) / 2 - uy * len * 0.04;
+      const my = (ay + by) / 2 + ux * len * 0.04;
+      segments.push({ x1: ax, y1: ay, x2: mx, y2: my });
+      segments.push({ x1: mx, y1: my, x2: bx, y2: by });
+    });
+    return placeLabels(
+      visibleNodes.map((n) => {
+        const font = (n.isSeed ? 13.5 : 12.5) / k;
+        return {
+          id: n.id,
+          x: n.x ?? 0,
+          y: n.y ?? 0,
+          r: nodeRadius(n),
+          w: n.label.length * font * (n.isSeed ? 0.6 : 0.55),
+          h: font * 1.2,
+          priority: (n.isSeed ? 1000 : 0) + n.degree,
+          always: n.isSeed,
+        };
+      }),
+      segments
+    );
+    // figVersion marks settled positions (they mutate in place).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleNodes, visibleEdges, kStep, layout, figVersion]);
 
   const neighborhood = useMemo(() => {
     const focus = selectedId ?? hoverId;
@@ -924,12 +897,24 @@ export default function SnowballMap({
           </span>
         )}
         <div className="ml-auto flex items-center gap-2">
-          <button onClick={exportSvg} className={chip(false)}>
-            SVG
-          </button>
-          <button onClick={exportPng} className={chip(false)}>
-            PNG
-          </button>
+          {layout === "yield" ? (
+            <>
+              <button onClick={exportSvg} className={chip(false)}>
+                SVG
+              </button>
+              <button onClick={exportPng} className={chip(false)}>
+                PNG
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => setExportOpen((o) => !o)}
+              className={chip(exportOpen)}
+              title="Download the map as a slide-ready figure with large, readable labels"
+            >
+              Export for slides
+            </button>
+          )}
           <button
             onClick={() => setCollapsed((c) => !c)}
             className="text-xs text-zinc-500 underline underline-offset-2 dark:text-zinc-400"
@@ -1015,6 +1000,16 @@ export default function SnowballMap({
               className="ml-auto h-7 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-xs text-zinc-900 outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
             />
           </div>
+
+          {exportOpen && layout !== "yield" && visibleNodes.length > 0 && (
+            <SnowballFigure
+              version={figVersion}
+              nodes={visibleNodes}
+              edges={visibleEdges}
+              baseName={base}
+              onClose={() => setExportOpen(false)}
+            />
+          )}
 
           <div className="relative flex">
             <svg
@@ -1532,7 +1527,7 @@ export default function SnowballMap({
                   </g>
                 )}
 
-                {edges.filter(edgeVisible).map((e) => {
+                {visibleEdges.map((e) => {
                   const d = edgePath(e);
                   if (!d) return null;
                   const em = edgeEmphasis(e);
@@ -1565,9 +1560,7 @@ export default function SnowballMap({
                   );
                 })}
 
-                {nodes
-                  .filter((n) => visibleIds.has(n.id))
-                  .map((n) => (
+                {visibleNodes.map((n) => (
                     <g
                       key={n.id}
                       transform={`translate(${n.x ?? 0} ${n.y ?? 0})`}
@@ -1613,23 +1606,35 @@ export default function SnowballMap({
                         />
                       )}
                       <NodeShape n={n} pal={pal} />
-                      {(n.isSeed ||
-                        view.k >= 1.2 ||
-                        n.id === hoverId ||
-                        n.id === selectedId) && (
-                        <text
-                          y={nodeRadius(n) + 13}
-                          textAnchor="middle"
-                          fontSize={n.isSeed ? 12.5 : 11}
-                          fontWeight={n.isSeed ? 600 : 400}
-                          fill={pal.label}
-                          stroke={pal.surface}
-                          strokeWidth={3}
-                          paintOrder="stroke"
-                        >
-                          {n.label}
-                        </text>
-                      )}
+                      {(() => {
+                        const spot =
+                          labelPlan.get(n.id) ??
+                          (n.id === hoverId || n.id === selectedId
+                            ? {
+                                dx: 0,
+                                dy: nodeRadius(n) + 3 + 10 / view.k,
+                                anchor: "middle" as const,
+                              }
+                            : null);
+                        if (!spot) return null;
+                        const font = (n.isSeed ? 13.5 : 12.5) / view.k;
+                        return (
+                          <text
+                            x={spot.dx}
+                            y={spot.dy}
+                            textAnchor={spot.anchor}
+                            fontSize={font}
+                            fontWeight={n.isSeed ? 600 : 400}
+                            fill={n.isSeed ? pal.ink : pal.label}
+                            stroke={pal.surface}
+                            strokeWidth={2.5 / view.k}
+                            strokeOpacity={0.85}
+                            paintOrder="stroke"
+                          >
+                            {n.label}
+                          </text>
+                        );
+                      })()}
                     </g>
                   ))}
               </g>
