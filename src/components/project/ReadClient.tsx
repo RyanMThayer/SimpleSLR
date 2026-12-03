@@ -1969,7 +1969,7 @@ export default function ReadClient({
                     : "OpenAI"}{" "}
                   API key in this browser yet. Add one under{" "}
                   <Link
-                    href={`/projects/${project.id}/settings`}
+                    href={`/projects/${project.id}/settings#ai`}
                     className="underline underline-offset-2 hover:text-teal-700 dark:hover:text-teal-300"
                   >
                     Project settings
@@ -1994,7 +1994,7 @@ export default function ReadClient({
                     {aiBusy ? "Reading..." : "Suggest concepts for this paper"}
                   </button>
                   <Link
-                    href={`/projects/${project.id}/settings`}
+                    href={`/projects/${project.id}/settings#ai`}
                     className="text-xs text-zinc-500 underline underline-offset-2 dark:text-zinc-400"
                   >
                     manage keys

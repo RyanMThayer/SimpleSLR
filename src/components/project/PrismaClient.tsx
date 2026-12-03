@@ -44,16 +44,8 @@ function Sources({ ids, projectId }: { ids: string[]; projectId: string }) {
     </p>
   );
 }
-import {
-  extractionPrompt,
-  factsUserPrompt,
-  FRAMINGS,
-  PRESCREEN_PROMPT_VERSION,
-  vetoPrompt,
-  votePrompt,
-  voteUserPrompt,
-} from "@/lib/prescreen";
-import { systemPrompt as aipassSystemPrompt, vocabBlock } from "@/lib/aipass";
+import { PRESCREEN_PROMPT_VERSION } from "@/lib/prescreen";
+import { aipassPromptList, exclusionList, prescreenPromptList } from "@/lib/aiPrompts";
 import PromptDisclosure from "@/components/project/PromptDisclosure";
 import type {
   AuditEvent,
@@ -1533,42 +1525,9 @@ export default function PrismaClient({ project }: { project: Project }) {
   // question and criteria exactly as the AI features receive them.
   const rqT = project.research_question ?? null;
   const incT = project.inclusion_criteria ?? null;
-  const excT = (data?.reasons ?? []).map((r) => `- ${r.label}`).join("\n");
-  const prescreenPrompts = [
-    { label: "Step 1 · criteria-blind extraction", text: extractionPrompt() },
-    ...FRAMINGS.map((f) => ({
-      label: `Vote · ${f} framing`,
-      text: votePrompt(f, rqT, incT, excT),
-    })),
-    {
-      label: "Record text appended to each vote",
-      text: voteUserPrompt(
-        "[record title]",
-        "[record abstract]",
-        "[extracted facts JSON]"
-      ),
-    },
-    {
-      label: "Record text for the facts framing (abstract withheld by design)",
-      text: factsUserPrompt("[record title]", "[extracted facts JSON]"),
-    },
-    {
-      label: "Final safeguard · plausibility check",
-      text: vetoPrompt(rqT, incT, excT),
-    },
-  ];
-  const aipassPrompts = [
-    {
-      label: "Concept pass · system prompt",
-      text: aipassSystemPrompt(rqT, incT),
-    },
-    {
-      label: "Appended concept vocabulary (template)",
-      text: vocabBlock([
-        { label: "[existing concept label]", description: "[its description]" },
-      ]),
-    },
-  ];
+  const excT = exclusionList(data?.reasons ?? []);
+  const prescreenPrompts = prescreenPromptList(rqT, incT, excT);
+  const aipassPrompts = aipassPromptList(rqT, incT);
   const usedPrescreen = counts
     ? counts.db.autoExcluded + counts.other.autoExcluded > 0 ||
       (data?.prescreenModels.length ?? 0) > 0
