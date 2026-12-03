@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { btnSecondarySm } from "@/lib/ui";
 import { MAX_ROUNDS, snowballRuleOf, type SnowballRule, type SnowballRuleKind } from "@/lib/snowballRule";
 import type { Project } from "@/lib/types";
+import { resyncOpenProject } from "@/components/project/OpenProjectAutoSync";
 
 const RULE_HELP: Record<SnowballRuleKind, string> = {
   fixed: "Search a set number of rounds. 1 round means only the original included studies are snowballed.",
@@ -62,6 +63,7 @@ export default function SnowballRuleBar({
       setError("Could not save the stopping rule.");
       return;
     }
+    resyncOpenProject(project.id);
     onChange?.(next);
   }
 
@@ -74,6 +76,7 @@ export default function SnowballRuleBar({
       setError("Could not update snowballing.");
       return;
     }
+    resyncOpenProject(project.id);
     const next = { ...rule, doneAt: done ? new Date().toISOString() : null };
     setRule(next);
     onChange?.(next);
