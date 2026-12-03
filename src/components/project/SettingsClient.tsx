@@ -12,6 +12,7 @@ import OpenProjectCard from "@/components/project/OpenProjectCard";
 import ZoteroCard from "@/components/project/ZoteroCard";
 import { resyncOpenProject } from "@/components/project/OpenProjectAutoSync";
 import SnowballRuleBar from "@/components/project/SnowballRuleBar";
+import DeleteReviewCard from "@/components/project/DeleteReviewCard";
 import { noAutofill } from "@/lib/ui";
 
 export default function SettingsClient({
@@ -354,6 +355,9 @@ export default function SettingsClient({
                 </li>
               </ul>
             </div>
+            {isOwner && (
+              <DeleteReviewCard projectId={project.id} projectName={project.name} />
+            )}
           </section>
 
           <section hidden={tab !== "team"} aria-label="Team">

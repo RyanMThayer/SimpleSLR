@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * Site feedback: saves the message (and an optional screenshot in the
@@ -7,9 +8,14 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
  * support address through Resend when RESEND_API_KEY is set. Signed-in
  * or not, anyone may send; the table is insert-only (0036_feedback.sql).
  * The email is best effort: the saved row is the source of truth.
+ *
+ * Retention: feedback is kept for 12 months (privacy policy). Each new
+ * submission quietly deletes older rows and their screenshots, so no
+ * scheduled job is needed.
  */
 
 const SUPPORT = "support@simpleslr.de";
+const RETENTION_MONTHS = 12;
 const MAX_MESSAGE = 5000;
 const MAX_SHOT = 4 * 1024 * 1024;
 const SHOT_TYPES: Record<string, string> = {
@@ -102,7 +108,44 @@ export async function POST(req: Request) {
   }
 
   await emailSupport({ message, page, contactEmail, userAgent, shot, signedIn: Boolean(user) });
+  await purgeOldFeedback();
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Deletes feedback older than the retention period, screenshots first.
+ * Needs the service role key (the table is insert-only for clients);
+ * without it, or on any error, it does nothing.
+ */
+async function purgeOldFeedback() {
+  const admin = createAdminClient();
+  if (!admin) return;
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - RETENTION_MONTHS);
+  try {
+    const { data: old, error } = await admin
+      .from("feedback")
+      .select("id, screenshot_path")
+      .lt("created_at", cutoff.toISOString())
+      .limit(500);
+    if (error || !old || old.length === 0) return;
+    const paths = old
+      .map((r) => r.screenshot_path as string | null)
+      .filter((p): p is string => Boolean(p));
+    if (paths.length > 0) {
+      const { error: rmErr } = await admin.storage.from("feedback").remove(paths);
+      if (rmErr) return;
+    }
+    await admin
+      .from("feedback")
+      .delete()
+      .in(
+        "id",
+        old.map((r) => r.id as string)
+      );
+  } catch {
+    // Best effort: the next submission tries again.
+  }
 }
 
 async function emailSupport(f: {
