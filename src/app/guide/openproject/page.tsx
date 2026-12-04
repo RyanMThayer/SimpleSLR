@@ -14,6 +14,7 @@ export default function OpenProjectHelpPage() {
       title="Connecting OpenProject"
       updated="December 4, 2026"
       back={{ label: "Back", fallback: "/guide" }}
+      wide
     >
       <LegalSection heading="Quick start (about 5 minutes)">
         <ol className="list-decimal space-y-3 pl-5">
@@ -53,7 +54,7 @@ export default function OpenProjectHelpPage() {
       <LegalSection heading="Teammates">
         <p>
           Assign stages to people in OpenProject as usual. SimpleSLR then shows each assignee by their SimpleSLR
-          name, and each teammate sees their own deadlines on the review overview (Figure 1).
+          name, and each teammate sees their own deadlines on the review overview.
         </p>
         <TeammatesFigure />
         <p>
@@ -128,10 +129,10 @@ const panel = "overflow-hidden rounded-lg border border-zinc-200 bg-white text-s
 const panelHead =
   "border-b border-zinc-200 bg-zinc-100/70 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400";
 
-/** Static example of team mapping and the schedule it feeds. Names and dates are illustrative. */
+/** Static example of team mapping and the schedule it feeds.  */
 function TeammatesFigure() {
   return (
-    <figure className="flex flex-col gap-2">
+    <figure>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className={panel}>
           <div className={panelHead}>(a) Team mapping in Project settings</div>
@@ -141,8 +142,8 @@ function TeammatesFigure() {
               <span>OpenProject user</span>
             </div>
             {[
-              ["Maria Schmidt", "Maria Schmidt", "matched by email"],
-              ["Jonas Weber", "J. Weber", "paired by hand"],
+              ["John Smith", "John Smith", "matched by email"],
+              ["Max Mustermann", "M. Mustermann", "paired by hand"],
             ].map(([slr, op, how]) => (
               <div key={slr} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="text-zinc-800 dark:text-zinc-200">{slr}</span>
@@ -155,7 +156,7 @@ function TeammatesFigure() {
           </div>
         </div>
         <div className={panel}>
-          <div className={panelHead}>(b) Review overview, as Maria sees it</div>
+          <div className={panelHead}>(b) Review overview, as John sees it</div>
           <div className="flex flex-col gap-2 px-3 py-2">
             <p className="rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200">
               Your title/abstract screening is due <b>Jan 15</b> (in 12 days).
@@ -172,14 +173,11 @@ function TeammatesFigure() {
                 <span>Full-text screening</span>
                 <span className="text-xs text-zinc-500 dark:text-zinc-400">due Feb 20</span>
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">0% · Jonas Weber</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">0% · Max Mustermann</p>
             </div>
           </div>
         </div>
       </div>
-      <figcaption className="text-xs text-zinc-500 dark:text-zinc-400">
-        <i>Figure 1.</i> Example with two teammates. Names and dates are illustrative.
-      </figcaption>
     </figure>
   );
 }
