@@ -18,9 +18,9 @@ export default function OpenProjectHelpPage() {
       <LegalSection heading="Quick start (about 5 minutes)">
         <ol className="list-decimal space-y-3 pl-5">
           <li>
-            <b>Create a work package for the review.</b> In your OpenProject project, add a work package called
-            &ldquo;Literature review&rdquo; and note its Work Package ID number. It is the number shown next to
-            the work package, and the number at the end of its URL, such as{" "}
+            <b>Create a work package for the review.</b> In your OpenProject project, add a work package for
+            the review (any name works, for example &ldquo;Literature review&rdquo;) and note its ID number. It is
+            the number shown next to the work package, and the number at the end of its URL, such as{" "}
             <code className={code}>.../work_packages/1234</code>.
           </li>
           <li>
@@ -31,7 +31,7 @@ export default function OpenProjectHelpPage() {
             <b>Connect it in SimpleSLR.</b> Open <i>Project settings &gt; OpenProject</i> and paste three things:
             your OpenProject address (for example{" "}
             <code className={code}>https://organization.openproject.com/projects/project</code>), the token, and
-            the Work Package ID number. Click <b>Connect</b>, then pick which stages to track.
+            the work package ID number. Click <b>Connect</b>, then pick which stages to track.
           </li>
         </ol>
         <p>That&apos;s it. Plan dates and assignees in OpenProject as usual; SimpleSLR keeps the progress up to date.</p>
@@ -52,12 +52,14 @@ export default function OpenProjectHelpPage() {
 
       <LegalSection heading="Teammates">
         <p>
-          When a stage is assigned to someone in OpenProject, the schedule on the review overview shows that
-          teammate by their SimpleSLR name, and each teammate sees a note with the deadlines for their own stages.
+          Assign stages to people in OpenProject as usual. SimpleSLR then shows each assignee by their SimpleSLR
+          name, and each teammate sees their own deadlines on the review overview (Figure 1).
+        </p>
+        <TeammatesFigure />
+        <p>
           To link people, a project owner clicks <b>Match by email</b> under{" "}
-          <i>Project settings &gt; OpenProject &gt; Team mapping</i>, which pairs everyone who uses the same email
-          address in both tools. Pair anyone else by hand in the same list. Nobody is added, removed or assigned
-          on either side.
+          <i>Project settings &gt; OpenProject &gt; Team mapping</i>. Pair anyone with a different email by hand
+          in the same list. Nobody is added, removed or assigned on either side.
         </p>
       </LegalSection>
 
@@ -119,5 +121,61 @@ export default function OpenProjectHelpPage() {
         </p>
       </LegalSection>
     </LegalPage>
+  );
+}
+
+const panel = "overflow-hidden rounded-lg border border-zinc-200 bg-white text-sm dark:border-zinc-800 dark:bg-zinc-900";
+const panelHead =
+  "border-b border-zinc-200 bg-zinc-100/70 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400";
+
+/** Static example of team mapping and the schedule it feeds. Names and dates are illustrative. */
+function TeammatesFigure() {
+  return (
+    <figure className="flex flex-col gap-2">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className={panel}>
+          <div className={panelHead}>(a) Team mapping in Project settings</div>
+          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {[
+              ["Maria Schmidt", "Maria Schmidt", "matched by email"],
+              ["Jonas Weber", "J. Weber", "paired by hand"],
+            ].map(([slr, op, how]) => (
+              <div key={slr} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-zinc-800 dark:text-zinc-200">{slr}</span>
+                <span className="text-right text-zinc-600 dark:text-zinc-400">
+                  {op}
+                  <span className="block text-xs text-zinc-400 dark:text-zinc-500">{how}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className={panel}>
+          <div className={panelHead}>(b) Review overview, as Maria sees it</div>
+          <div className="flex flex-col gap-2 px-3 py-2">
+            <p className="rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200">
+              Your title/abstract screening is due <b>Jan 15</b> (in 12 days).
+            </p>
+            <div>
+              <div className="flex justify-between text-zinc-900 dark:text-zinc-50">
+                <span>Title/abstract screening</span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">due Jan 15</span>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">42% · you</p>
+            </div>
+            <div>
+              <div className="flex justify-between text-zinc-900 dark:text-zinc-50">
+                <span>Full-text screening</span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">due Feb 20</span>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">0% · Jonas Weber</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption className="text-xs text-zinc-500 dark:text-zinc-400">
+        <i>Figure 1.</i> Example with two teammates. Names and dates are illustrative.
+      </figcaption>
+    </figure>
   );
 }
