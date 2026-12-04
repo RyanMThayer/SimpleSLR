@@ -18,6 +18,7 @@ import {
 import type { Project, ProjectMember } from "@/lib/types";
 import { opApi } from "@/lib/openproject/clientApi";
 import { noAutofill, noAutofillSecret } from "@/lib/ui";
+import TeamMapping from "./TeamMapping";
 
 type Options = {
   children: { id: number; subject: string }[];
@@ -616,61 +617,17 @@ export default function OpenProjectCard({
       )}
 
       {link && (
-        <div className="flex flex-col gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-          <div className="flex items-center justify-between">
-            <p className={sub}>Team mapping (optional)</p>
-            {isOwner && (
-              <button onClick={autoMatch} disabled={busy !== null} className={secondary}>
-                {busy === "automatch" ? "Matching..." : "Match by email"}
-              </button>
-            )}
-          </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Links teammates who exist in both tools, so an assignee set in OpenProject shows as that teammate here and
-            everyone sees their own deadlines. It never adds or removes anyone on either side.
-          </p>
-          <div className="flex flex-col divide-y divide-zinc-100 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
-            {members.map((m) => {
-              const p = pairs.find((x) => x.user_id === m.user_id);
-              const taken = new Set(pairs.filter((x) => x.user_id !== m.user_id).map((x) => x.op_user_id));
-              return (
-                <div key={m.user_id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                  <span className="w-56 truncate text-sm text-zinc-800 dark:text-zinc-200">
-                    {m.profiles?.display_name ?? m.profiles?.email ?? "member"}
-                    {m.user_id === userId && " (you)"}
-                  </span>
-                  {isOwner && options ? (
-                    <select
-                      className={selectCls}
-                      value={p ? String(p.op_user_id) : ""}
-                      disabled={busy !== null}
-                      onChange={(e) => pair(m.user_id, e.target.value)}
-                    >
-                      <option value="">Not linked</option>
-                      {p && !opPeople.some((x) => x.id === p.op_user_id) && (
-                        <option value={String(p.op_user_id)}>{p.op_name ?? `User ${p.op_user_id}`}</option>
-                      )}
-                      {opPeople
-                        .filter((x) => !taken.has(x.id))
-                        .map((x) => (
-                          <option key={x.id} value={String(x.id)}>
-                            {x.name}
-                          </option>
-                        ))}
-                    </select>
-                  ) : (
-                    <span className="text-sm text-zinc-600 dark:text-zinc-400">
-                      {p ? (p.op_name ?? `User ${p.op_user_id}`) : "Not linked"}
-                    </span>
-                  )}
-                  {p?.matched_by === "email" && (
-                    <span className="text-xs text-zinc-400 dark:text-zinc-500">matched by email</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <TeamMapping
+          members={members}
+          pairs={pairs}
+          userId={userId}
+          isOwner={isOwner}
+          people={options ? opPeople : null}
+          busy={busy !== null}
+          automatching={busy === "automatch"}
+          onAutoMatch={autoMatch}
+          onPair={pair}
+        />
       )}
 
       {message && <p className="text-sm text-emerald-600 dark:text-emerald-400">{message}</p>}

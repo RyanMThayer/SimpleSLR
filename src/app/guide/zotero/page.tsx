@@ -14,7 +14,6 @@ export default function ZoteroHelpPage() {
       title="Connecting Zotero"
       updated="December 2, 2026"
       back={{ label: "Back", fallback: "/guide" }}
-      wide
     >
       <LegalSection heading="Quick start (about 3 minutes)">
         <ol className="list-decimal space-y-3 pl-5">

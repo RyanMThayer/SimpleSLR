@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import LegalPage, { LegalSection } from "@/components/LegalPage";
+import ScheduleView from "@/components/project/ScheduleView";
+import TeamMapping from "@/components/project/TeamMapping";
+import type { OpLinkRow, OpMemberRow, OpStageRow } from "@/lib/openproject/stages";
+import type { ProjectMember } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Connecting OpenProject · SimpleSLR",
@@ -14,7 +18,6 @@ export default function OpenProjectHelpPage() {
       title="Connecting OpenProject"
       updated="December 4, 2026"
       back={{ label: "Back", fallback: "/guide" }}
-      wide
     >
       <LegalSection heading="Quick start (about 5 minutes)">
         <ol className="list-decimal space-y-3 pl-5">
@@ -125,59 +128,79 @@ export default function OpenProjectHelpPage() {
   );
 }
 
-const panel = "overflow-hidden rounded-lg border border-zinc-200 bg-white text-sm dark:border-zinc-800 dark:bg-zinc-900";
-const panelHead =
-  "border-b border-zinc-200 bg-zinc-100/70 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400";
+// Sample data for the Teammates example. The guide renders the app's own
+// TeamMapping and ScheduleView components with it, so the example always
+// matches the real screens.
+const EX_TODAY = "2027-01-03";
+const exProfile = (name: string) => ({ id: name, display_name: name, email: null });
+const EX_MEMBERS = [
+  { project_id: "example", user_id: "john", role: "owner", joined_at: EX_TODAY, profiles: exProfile("John Smith") },
+  { project_id: "example", user_id: "max", role: "member", joined_at: EX_TODAY, profiles: exProfile("Max Mustermann") },
+] as unknown as ProjectMember[];
+const EX_PAIRS: OpMemberRow[] = [
+  { project_id: "example", user_id: "john", op_user_id: 7, op_name: "John Smith", matched_by: "email" },
+  { project_id: "example", user_id: "max", op_user_id: 9, op_name: "M. Mustermann", matched_by: "manual" },
+];
+const exStage = (
+  stage: OpStageRow["stage"],
+  wp_id: number,
+  start: string,
+  due: string,
+  pct: number,
+  op: number,
+  name: string,
+  summary: string | null
+): OpStageRow => ({
+  project_id: "example",
+  stage,
+  wp_id,
+  subject: null,
+  start_date: start,
+  due_date: due,
+  assignee_op_id: op,
+  assignee_name: name,
+  op_status_name: null,
+  manual_done: false,
+  last_pct: pct,
+  last_status: null,
+  last_comment_pct: null,
+  last_summary: summary,
+  synced_at: null,
+});
+const EX_STAGES: OpStageRow[] = [
+  exStage("title_abstract", 1235, "2026-12-01", "2027-01-15", 75, 7, "John Smith", "735 of 980 screened"),
+  exStage("full_text", 1236, "2027-01-16", "2027-02-20", 0, 9, "M. Mustermann", null),
+];
+const EX_LINK = {
+  project_id: "example",
+  base_url: "https://organization.openproject.com",
+  parent_wp_id: 1234,
+  parent_subject: "Literature review",
+  parent_start: "2026-12-01",
+  parent_due: "2027-03-31",
+} as OpLinkRow;
 
-/** Static example of team mapping and the schedule it feeds.  */
 function TeammatesFigure() {
   return (
-    <figure>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className={panel}>
-          <div className={panelHead}>(a) Team mapping in Project settings</div>
-          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-            <div className="flex justify-between px-3 py-1 text-xs text-zinc-500 dark:text-zinc-400">
-              <span>SimpleSLR member</span>
-              <span>OpenProject user</span>
-            </div>
-            {[
-              ["John Smith", "John Smith", "matched by email"],
-              ["Max Mustermann", "M. Mustermann", "paired by hand"],
-            ].map(([slr, op, how]) => (
-              <div key={slr} className="flex items-center justify-between gap-3 px-3 py-2">
-                <span className="text-zinc-800 dark:text-zinc-200">{slr}</span>
-                <span className="text-right text-zinc-600 dark:text-zinc-400">
-                  {op}
-                  <span className="block text-xs text-zinc-400 dark:text-zinc-500">{how}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className={panel}>
-          <div className={panelHead}>(b) Review overview, as John sees it</div>
-          <div className="flex flex-col gap-2 px-3 py-2">
-            <p className="rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-200">
-              Your title/abstract screening is due <b>Jan 15</b> (in 12 days).
-            </p>
-            <div>
-              <div className="flex justify-between text-zinc-900 dark:text-zinc-50">
-                <span>Title/abstract screening</span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">due Jan 15</span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">42% · you</p>
-            </div>
-            <div>
-              <div className="flex justify-between text-zinc-900 dark:text-zinc-50">
-                <span>Full-text screening</span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">due Feb 20</span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">0% · Max Mustermann</p>
-            </div>
-          </div>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">In Project settings &gt; OpenProject:</p>
+        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 [&>div]:border-t-0 [&>div]:pt-0">
+          <TeamMapping members={EX_MEMBERS} pairs={EX_PAIRS} userId="john" isOwner people={null} />
         </div>
       </div>
-    </figure>
+      <div className="flex flex-col gap-2 [&_section]:mb-0">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">On the review overview, as John sees it:</p>
+        <ScheduleView
+          projectId="example"
+          userId="john"
+          members={EX_MEMBERS}
+          link={EX_LINK}
+          stages={EX_STAGES}
+          pairs={EX_PAIRS}
+          today={EX_TODAY}
+        />
+      </div>
+    </div>
   );
 }
