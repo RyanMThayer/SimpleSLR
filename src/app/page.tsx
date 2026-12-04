@@ -109,25 +109,14 @@ export default function Home() {
             logs every decision for the methods section.
           </p>
           {configured ? (
-            <>
-              <div className="mt-8 flex justify-center">
-                <Link
-                  href="/login"
-                  className="flex h-11 items-center rounded-md bg-teal-700 px-7 text-[15px] font-medium text-zinc-50 transition-colors hover:bg-teal-800 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
-                >
-                  Start a review
-                </Link>
-              </div>
-              <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
-                <Link
-                  href="/privacy"
-                  className="underline-offset-4 hover:text-zinc-700 hover:underline dark:hover:text-zinc-200"
-                >
-                  Hosted in the EU. No tracking cookies. Delete your data
-                  anytime.
-                </Link>
-              </p>
-            </>
+            <div className="mt-8 flex justify-center">
+              <Link
+                href="/login"
+                className="flex h-11 items-center rounded-md bg-teal-700 px-7 text-[15px] font-medium text-zinc-50 transition-colors hover:bg-teal-800 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
+              >
+                Start a review
+              </Link>
+            </div>
           ) : (
             <div className="mx-auto mt-8 max-w-md rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
               Backend not configured yet. Add the Supabase environment
