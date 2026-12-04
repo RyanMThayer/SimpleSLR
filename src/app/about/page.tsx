@@ -31,7 +31,7 @@ export default function AboutPage() {
 
       <LegalSection heading="Developer">
         <p>
-          SimpleSLR is developed by{" "}
+          Developed by{" "}
           <a
             href="https://www.linkedin.com/in/rythayer"
             target="_blank"
@@ -41,6 +41,28 @@ export default function AboutPage() {
             Ryan Thayer
           </a>
           , M.Sc. eGovernment student at the University of Koblenz.
+        </p>
+        <p>
+          I developed this platform as an internal tool to help myself
+          complete systematic literature reviews in teams alongside my
+          coursework. I built this after struggling with organizing
+          colleagues in completing reviews via Excel spreadsheets and Zotero
+          notes and dealing with misalignment of information. I figured it
+          could help others as well, so I added some additional features,
+          integrations, and optional AI assistance. Once it is more complete,
+          I plan on making it open source so it can be adapted for different
+          teams more easily and self-hosted.
+        </p>
+        <p>
+          I grounded the development of the platform in relevant academic
+          literature so that it can fit right into how systematic literature
+          reviews are conducted now. I hope it helps out your team, and I
+          would appreciate your feedback and ideas.
+        </p>
+        <p>
+          Best regards,
+          <br />
+          Ryan
         </p>
       </LegalSection>
 
