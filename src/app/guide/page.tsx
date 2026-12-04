@@ -29,8 +29,8 @@ type Step = {
 
 const KEYS: [string, string][] = [
   ["I", "Include"],
-  ["E", "Exclude"],
-  ["1–9", "Exclusion reason"],
+  ["E", "Exclude (title/abstract)"],
+  ["1–9", "Exclude with a reason"],
   ["U", "Undo"],
   ["← →", "Previous / next"],
   ["N", "No access (full text)"],
@@ -62,8 +62,8 @@ const STEPS: Step[] = [
     points: [
       "Name, short description and research objective.",
       <>
-        <b>AI on or off.</b> With AI off, nothing is sent to a model, and the
-        report says so.
+        <b>AI on or off.</b> With AI off, no record or PDF is sent to a model,
+        and the report states that no stage used AI.
       </>,
       <>
         <b>Team.</b> Invite teammates by email and choose single or
@@ -73,7 +73,7 @@ const STEPS: Step[] = [
         <b>Optional modules.</b> Turn on source quality appraisal if your
         protocol calls for it.
       </>,
-      "Add research questions on the project page; change settings any time.",
+      "Add the research questions on the project page. Team, screening quotas and API keys stay editable in Project settings.",
     ],
   },
   {
@@ -86,8 +86,9 @@ const STEPS: Step[] = [
       "Concept groups are joined with AND, terms inside a group with OR.",
       "The string is translated into each database's query syntax.",
       "Record the raw hit count and the string as run, per database.",
-      "Import RIS, BibTeX or CSV exports, or a Zotero collection.",
-      "Duplicates are flagged on arrival (Records › Duplicates).",
+      "Import each database's export as RIS, BibTeX, CSV or TSV, or import a Zotero collection.",
+      "Duplicates are marked on import: same DOI, or same title with a shared author or the same year. Near matches can be reviewed under Records › Duplicates.",
+      "Missing abstracts can be filled from OpenAlex, Semantic Scholar and Crossref, and open access PDFs fetched, from the Records page.",
     ],
   },
   {
@@ -98,14 +99,20 @@ const STEPS: Step[] = [
     summary: "Title and abstract, then full text, from the keyboard.",
     points: [
       <>
-        <b>Independent screening.</b> Reviewers decide blind; disagreements
-        become conflicts the team settles, and agreement is reported as
-        Cohen&apos;s or Fleiss&apos; kappa.
+        <b>Independent screening.</b> Each record gets the set number of
+        decisions from reviewers who cannot see each other&apos;s calls.
+        Disagreements become conflicts the team resolves, each resolution is
+        logged, and the report gives agreement as Cohen&apos;s kappa (two
+        reviewers) or Fleiss&apos; kappa (more).
       </>,
       <>
-        <b>AI prescreen (optional).</b> Removes only unmistakably ineligible
-        records, which can be restored. Validate mode tests it on records
-        your team already screened.
+        <b>AI prescreen (optional, title and abstract).</b> Five differently
+        framed AI passes check each record against your criteria; a record
+        is removed only if all five find it ineligible. Removed records
+        appear in the PRISMA diagram as marked ineligible by automation
+        tools and can be restored. Validate mode replays the prescreen on
+        records your team already screened and reports what it would have
+        done.
       </>,
     ],
     extra: KeyLegend,
@@ -115,17 +122,30 @@ const STEPS: Step[] = [
     title: "Snowball",
     icon: "snowball",
     where: "Snowball",
-    summary: "Search outward from the papers you included.",
+    summary: "Search the reference lists and citations of your included papers.",
     points: [
       <>
-        <b>Backward:</b> the references of each included paper.
+        <b>Seeds</b> are the papers included after full text screening.
       </>,
       <>
-        <b>Forward:</b> the papers that cite it.
+        <b>Backward and forward.</b> For each seed, SimpleSLR looks up its
+        references (backward) and the papers citing it (forward) in OpenAlex
+        and lists them as candidates to import.
       </>,
-      "Candidates come from OpenAlex or a Scopus or Web of Science export.",
-      "Known papers are recognized; new ones go to screening with their seed recorded.",
-      "The citation map shows how the corpus connects.",
+      <>
+        <b>From a file.</b> For a seed&apos;s references or citations that
+        OpenAlex misses, import a RIS, BibTeX, CSV or TSV file, such as a
+        reference list or &ldquo;cited by&rdquo; export from Scopus or Web
+        of Science.
+      </>,
+      <>
+        <b>Already in the review.</b> A candidate with the same DOI, or the
+        same title and a shared author or year, as an existing record is
+        stored as a duplicate, and the existing record is linked to the new
+        seed.
+      </>,
+      "Every other candidate becomes a new record and goes through title and abstract screening like any database result, linked to the seed and direction that found it.",
+      "The citation map shows which seeds led to which papers.",
     ],
   },
   {
@@ -139,8 +159,9 @@ const STEPS: Step[] = [
       "Excerpts become highlights the whole team sees.",
       "The concept matrix collects excerpts by concept and paper (Webster & Watson, 2002).",
       <>
-        <b>With AI on:</b> suggested concepts with quotes checked against the
-        text; a person accepts each one.
+        <b>With AI on:</b> the AI proposes excerpts for your concepts. Each
+        quote must appear verbatim in the paper&apos;s text or it is
+        discarded, and a person accepts or rejects every suggestion.
       </>,
       <>
         <b>With appraisal on:</b> rate each included study against your
