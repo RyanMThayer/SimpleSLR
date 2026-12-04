@@ -110,16 +110,16 @@ export default function Home() {
       <main className="mx-auto w-full max-w-5xl flex-1 px-6">
         <section className="mx-auto max-w-3xl pt-14 pb-16 text-center sm:pt-20">
           <h1 className="font-serif text-4xl font-semibold tracking-tight text-zinc-900 sm:text-[44px] sm:leading-[1.15] dark:text-zinc-50">
-            Systematic literature reviews, built for Information Systems and
-            digital government research
+            Systematic literature reviews, from search to synthesis
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-zinc-600 dark:text-zinc-400">
             SimpleSLR is a free, collaborative environment for conducting
-            systematic literature reviews. It keeps the whole process
-            organized and visible for a team, from PRISMA 2020 screening
-            with hotkeys through snowballing to the Webster and Watson
-            concept matrix, and it documents each step for the methods
-            section.
+            systematic literature reviews, built for Information Systems and
+            digital government research. It supports title/abstract and
+            full-text screening reported to PRISMA 2020 (Page et al., 2021),
+            backward and forward snowballing (Wohlin, 2014), and
+            concept-centric synthesis (Webster &amp; Watson, 2002), and it
+            logs every decision for the methods section.
           </p>
           {configured ? (
             <>
