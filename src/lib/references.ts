@@ -60,7 +60,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
           "PRISMA-S: an extension to the PRISMA statement for reporting literature searches in systematic reviews",
         venue: "Systematic Reviews 10:39",
         doi: "10.1186/s13643-020-01542-z",
-        note: "Why Discovery records the exact search string, fields, limits, per-database dates and hit counts.",
+        note: "Basis for recording the exact search string, fields, limits, per-database dates and hit counts on the Discovery page.",
       },
     ],
   },
@@ -75,7 +75,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         title:
           "Analyzing the past to prepare for the future: writing a literature review",
         venue: "MIS Quarterly 26(2):xiii–xxiii",
-        note: "The concept matrix at the heart of the Synthesize page, and backward/forward citation searching.",
+        note: "Source of the concept matrix used on the Synthesize page, and of backward and forward citation searching.",
       },
       {
         id: "vombrocke2009",
@@ -88,7 +88,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         venue:
           "Proceedings of the 17th European Conference on Information Systems (ECIS), 2206–2217",
         url: "https://aisel.aisnet.org/ecis2009/161/",
-        note: "The case for documenting the search so it can be reconstructed; the reason everything here is logged and exportable.",
+        note: "Argues that the literature search should be documented so that it can be reconstructed; basis for logging and exporting each search.",
       },
     ],
   },
@@ -136,7 +136,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
           "Single screening versus conventional double screening for study selection in systematic reviews: a methodological systematic review",
         venue: "BMC Medical Research Methodology 19:132",
         doi: "10.1186/s12874-019-0782-0",
-        note: "The evidence that single screening misses studies; why independent dual screening is a first-class mode.",
+        note: "Reports evidence that single-reviewer screening misses eligible studies, which motivates independent dual screening.",
       },
       {
         id: "cohen1960",
@@ -234,7 +234,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
           "Can large language models replace humans in systematic reviews? Evaluating GPT-4's efficacy in screening and extracting data from peer-reviewed and grey literature in multiple languages",
         venue: "Research Synthesis Methods 15(4)",
         doi: "10.1002/jrsm.1715",
-        note: "Evidence that LLM screening is usable but error-prone; the reason the prescreen only removes records on unanimous, evidence-cited votes and leaves every other decision to humans.",
+        note: "Reports that LLM screening is feasible but error-prone. Accordingly, the prescreen removes records only on unanimous, evidence-cited votes and leaves all other decisions to human reviewers.",
       },
       {
         id: "holst2025",
@@ -257,7 +257,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
           "Position statement on artificial intelligence (AI) use in evidence synthesis across Cochrane, the Campbell Collaboration, JBI, and the Collaboration for Environmental Evidence 2025",
         venue: "JBI Evidence Synthesis 23(11):2162–2166",
         doi: "10.11124/JBIES-25-00480",
-        note: "The joint position, based on the RAISE recommendations, that any AI use which makes or suggests judgments must be reported with names, versions and dates, the steps affected, how outputs were verified, and limitations; why the Report states per stage whether AI was used.",
+        note: "Joint position statement, based on the RAISE recommendations, that any AI use which makes or suggests judgments be reported with names, versions and dates, the steps affected, how outputs were verified, and limitations. The Report therefore states for each stage whether AI was used.",
       },
     ],
   },

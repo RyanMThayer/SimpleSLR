@@ -61,7 +61,7 @@ export default function AboutPage() {
               figured it could help others as well, so I added some
               additional features, integrations, and optional AI assistance.
               Once it is more complete, I plan on making it open source so it
-              can be adapted for different teams more easily and self-hosted.
+              can be self-hosted and adapted for different teams more easily.
             </p>
             <p>
               I grounded the development of the platform in relevant
