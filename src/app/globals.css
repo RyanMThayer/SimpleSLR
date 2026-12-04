@@ -23,8 +23,8 @@
 
 /*
  * The academic token set ("Journal skin, Notebook density"): IBM Plex
- * faces, warm paper neutrals, and an ink pine accent. The zinc and
- * teal scales are REMAPPED here so every existing zinc-* / teal-*
+ * faces, warm paper neutrals, and a muted Oxford navy accent. The zinc and
+ * teal scales (teal now holds the navy accent) are REMAPPED here so every existing zinc-* / teal-*
  * utility in the app picks up the warm palette without per-component
  * edits. Semantic colors (emerald include, red exclude, amber
  * conflict) intentionally stay stock Tailwind.
@@ -48,17 +48,17 @@
   --color-zinc-900: #23201b;
   --color-zinc-950: #171511;
 
-  --color-teal-50: #eef6f3;
-  --color-teal-100: #d7ece7;
-  --color-teal-200: #b5ded5;
-  --color-teal-300: #7ed4c6;
-  --color-teal-400: #4cbcab;
-  --color-teal-500: #2b9a8b;
-  --color-teal-600: #16746a;
-  --color-teal-700: #0e5551;
-  --color-teal-800: #0b4340;
-  --color-teal-900: #0a3835;
-  --color-teal-950: #062b28;
+  --color-teal-50: #f1f4f8;
+  --color-teal-100: #dfe6ef;
+  --color-teal-200: #c3cfdf;
+  --color-teal-300: #a3b5cd;
+  --color-teal-400: #8199ba;
+  --color-teal-500: #5b7499;
+  --color-teal-600: #3f5a7c;
+  --color-teal-700: #2b4466;
+  --color-teal-800: #223753;
+  --color-teal-900: #1b2c43;
+  --color-teal-950: #121e2f;
 
   /* Squarer corners app-wide: cards and inputs that ask for xl/lg
      radii render at the notebook's tighter 8px/6px. */
@@ -174,7 +174,7 @@ body {
   }
 
   ::selection {
-    background: rgba(0, 118, 118, 0.4);
+    background: rgba(43, 68, 102, 0.35);
     color: transparent;
   }
 }
