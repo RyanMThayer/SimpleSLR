@@ -16,6 +16,7 @@ import DeleteReviewCard from "@/components/project/DeleteReviewCard";
 import { noAutofill } from "@/lib/ui";
 import Link from "next/link";
 import { DEFAULT_PILOT_SIZE, PILOT_SIZES } from "@/lib/pilot";
+import PilotSources from "@/components/project/PilotSources";
 
 export default function SettingsClient({
   project,
@@ -473,6 +474,7 @@ export default function SettingsClient({
                 main round. The Report includes a methods sentence for the
                 closed rounds.
               </More>
+              <PilotSources />
               {pilotMsg && <span className={ok}>{pilotMsg}</span>}
             </div>
 

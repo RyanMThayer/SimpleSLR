@@ -52,6 +52,7 @@ describe("reference data", () => {
       "cohen1960",
       "fleiss1971",
       "landiskoch1977",
+      "lefebvre2025",
       "khraisha2024",
       "kitchenham2007",
       "dyba2008",

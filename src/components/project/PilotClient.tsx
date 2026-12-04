@@ -14,6 +14,7 @@ import {
   type PilotRound,
   type PilotStats,
 } from "@/lib/pilot";
+import PilotSources from "@/components/project/PilotSources";
 import {
   badgeConflict,
   badgeExclude,
@@ -300,6 +301,7 @@ export default function PilotClient({
         screening (Kitchenham and Charters 2007). Pilot decisions are not
         carried into the main screening or the PRISMA counts.
       </p>
+      <PilotSources className="mb-6 max-w-3xl" />
 
       {missing && (
         <p className="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">

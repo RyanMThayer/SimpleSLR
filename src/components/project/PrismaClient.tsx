@@ -1989,7 +1989,7 @@ export default function PrismaClient({ project }: { project: Project }) {
                     ...(reliability?.ta || reliability?.ft || pilotSentence
                       ? ["cohen1960", "fleiss1971", "landiskoch1977"]
                       : []),
-                    ...(pilotSentence ? ["kitchenham2007"] : []),
+                    ...(pilotSentence ? ["kitchenham2007", "lefebvre2025"] : []),
                   ]}
                 />
               </div>

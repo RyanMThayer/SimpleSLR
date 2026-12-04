@@ -168,6 +168,18 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         doi: "10.2307/2529310",
         note: "The interpretation bands (slight to almost perfect) shown beside kappa values.",
       },
+      {
+        id: "lefebvre2025",
+        cite: "Lefebvre et al. 2025",
+        authors:
+          "Lefebvre C, Glanville J, Briscoe S, Featherstone R, Littlewood A, Metzendorf M-I, Noel-Storr A, Paynter R, Rader T, Thomas J, Wieland LS",
+        year: 2025,
+        title: "Chapter 4: Searching for and selecting studies",
+        venue:
+          "In: Higgins JPT, Thomas J, et al. (eds), Cochrane Handbook for Systematic Reviews of Interventions, version 6.5.1, Cochrane",
+        url: "https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-04#section-4-6-4",
+        note: "Section 4.6.4: pilot test the eligibility criteria on a sample of reports to refine them, train the screeners and check that more than one person applies them consistently. The basis of the pilot screening round.",
+      },
     ],
   },
   {
@@ -182,7 +194,8 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
           "Guidelines for performing systematic literature reviews in software engineering",
         venue:
           "EBSE Technical Report EBSE-2007-01, Keele University and Durham University",
-        note: "The SLR guideline used across software engineering and IS. Quality appraisal follows its section 6.3: a quality checklist per study, answered Yes / Partly / No and scored 1 / 0.5 / 0, used to interpret and weigh findings rather than to change which studies were selected. The pilot screening round follows its advice to pilot the selection criteria on a sample, with agreement between reviewers measured by Cohen's kappa, before full screening.",
+        url: "https://legacyfileshare.elsevier.com/promis_misc/525444systematicreviewsguide.pdf",
+        note: "The SLR guideline used across software engineering and IS. Quality appraisal follows its section 6.3: a quality checklist per study, answered Yes / Partly / No and scored 1 / 0.5 / 0, used to interpret and weigh findings rather than to change which studies were selected. The pilot screening round follows sections 6.2.1 and 6.2.3: pilot the inclusion and exclusion criteria so they can be reliably interpreted, and measure agreement between reviewers with Cohen's kappa.",
       },
       {
         id: "dyba2008",
