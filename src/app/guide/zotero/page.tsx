@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "Three steps to link a SimpleSLR review to a Zotero library.",
 };
 
-const code = "rounded bg-zinc-100 px-1 py-0.5 font-mono text-[12.5px] dark:bg-zinc-800";
+const code = "break-all rounded bg-zinc-100 px-1 py-0.5 font-mono text-[12.5px] dark:bg-zinc-800";
 
 export default function ZoteroHelpPage() {
   return (
