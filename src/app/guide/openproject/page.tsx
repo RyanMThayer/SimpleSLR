@@ -50,7 +50,18 @@ export default function OpenProjectHelpPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection heading="For teams (optional)">
+      <LegalSection heading="Teammates">
+        <p>
+          When a stage is assigned to someone in OpenProject, the schedule on the review overview shows that
+          teammate by their SimpleSLR name, and each teammate sees a note with the deadlines for their own stages.
+          To link people, a project owner clicks <b>Match by email</b> under{" "}
+          <i>Project settings &gt; OpenProject &gt; Team mapping</i>, which pairs everyone who uses the same email
+          address in both tools. Pair anyone else by hand in the same list. Nobody is added, removed or assigned
+          on either side.
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="Optional extras">
         <ul className="list-disc space-y-2 pl-5">
           <li>
             <b>Bot user.</b> Every progress update, status change and comment SimpleSLR makes in OpenProject
@@ -64,17 +75,20 @@ export default function OpenProjectHelpPage() {
             under <i>Administration &gt; API and webhooks &gt; Webhooks</i> with the URL and secret shown in{" "}
             <i>Project settings &gt; OpenProject</i>.
           </li>
+        </ul>
+      </LegalSection>
+
+      <LegalSection heading="Troubleshooting">
+        <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>% complete.</b> In status-based progress mode, OpenProject does not let other tools set %
-            complete, so only the status and progress comments update. To have % complete follow the review, an
-            admin sets <i>Administration &gt; Work packages &gt; Progress tracking</i> to work-based.
+            <b>% complete does not change in OpenProject.</b> OpenProject is in status-based progress mode, which
+            does not let other tools set % complete; the status and progress comments still update. An admin can
+            switch <i>Administration &gt; Work packages &gt; Progress tracking</i> to work-based.
           </li>
           <li>
-            <b>Teammates.</b> When a stage is assigned to someone in OpenProject, the schedule on the review
-            overview shows that teammate by their SimpleSLR name, and each teammate sees a note with the
-            deadlines for their own stages. SimpleSLR links people by matching email addresses; pair anyone
-            else by hand under <i>Project settings &gt; OpenProject &gt; Team mapping</i>. Nobody is added,
-            removed or assigned on either side.
+            <b>Match by email finds nobody.</b> OpenProject is not sharing email addresses with the token&apos;s
+            user. Pair people by hand, or give that user&apos;s role permission to view users&apos; email
+            addresses.
           </li>
         </ul>
       </LegalSection>
