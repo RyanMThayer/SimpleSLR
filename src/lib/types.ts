@@ -99,6 +99,10 @@ export type Project = {
   // (1 = single screening; absent before migration 0017).
   required_opinions_ta?: number | null;
   required_opinions_ft?: number | null;
+  /** Pilot screening round on/off and sample size; absent before
+   * migration 0038 (reads as off, 30 records). */
+  pilot_enabled?: boolean | null;
+  pilot_size?: number | null;
   /** PRISMA 2020 item 24: registration (registry and number, or a
    * statement that the review was not registered) and protocol link.
    * Absent before migration 0029. */

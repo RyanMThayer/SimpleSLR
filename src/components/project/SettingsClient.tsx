@@ -14,6 +14,8 @@ import { resyncOpenProject } from "@/components/project/OpenProjectAutoSync";
 import SnowballRuleBar from "@/components/project/SnowballRuleBar";
 import DeleteReviewCard from "@/components/project/DeleteReviewCard";
 import { noAutofill } from "@/lib/ui";
+import Link from "next/link";
+import { DEFAULT_PILOT_SIZE, PILOT_SIZES } from "@/lib/pilot";
 
 export default function SettingsClient({
   project,
@@ -83,6 +85,40 @@ export default function SettingsClient({
   );
   const [savingAppraisal, setSavingAppraisal] = useState(false);
   const [appraisalMsg, setAppraisalMsg] = useState<string | null>(null);
+
+  // Pilot screening round: on/off and sample size (migration 0038).
+  const [pilotOn, setPilotOn] = useState(project.pilot_enabled === true);
+  const [pilotSize, setPilotSize] = useState(
+    project.pilot_size ?? DEFAULT_PILOT_SIZE
+  );
+  const [savingPilot, setSavingPilot] = useState(false);
+  const [pilotMsg, setPilotMsg] = useState<string | null>(null);
+
+  async function savePilot(
+    patch: { pilot_enabled?: boolean; pilot_size?: number },
+    done: string
+  ) {
+    setSavingPilot(true);
+    setPilotMsg(null);
+    setError(null);
+    const supabase = createClient();
+    const { error: upErr } = await supabase
+      .from("projects")
+      .update(patch)
+      .eq("id", project.id);
+    setSavingPilot(false);
+    if (upErr) {
+      setError(
+        upErr.message.includes("pilot_")
+          ? "Run supabase/migrations/0038_pilot_screening.sql in the Supabase SQL Editor first, then save again."
+          : upErr.message
+      );
+      return;
+    }
+    if (patch.pilot_enabled !== undefined) setPilotOn(patch.pilot_enabled);
+    if (patch.pilot_size !== undefined) setPilotSize(patch.pilot_size);
+    setPilotMsg(done);
+  }
 
   async function saveOpinions(nextTa: number, nextFt: number) {
     setSavingReq(true);
@@ -368,6 +404,81 @@ export default function SettingsClient({
             <div className={panel}>
               <div className="flex items-start justify-between gap-4">
                 <div>
+                  <h2 className={h2}>Pilot screening round</h2>
+                  <p className={lead}>
+                    Before full screening, every reviewer screens the same
+                    random sample on their own. The team compares decisions
+                    and agreement, then refines the criteria, following
+                    Kitchenham and Charters (2007).
+                  </p>
+                </div>
+                <Switch
+                  on={pilotOn}
+                  label="Pilot screening round"
+                  disabled={savingPilot || !isOwner}
+                  onClick={() =>
+                    savePilot(
+                      { pilot_enabled: !pilotOn },
+                      pilotOn
+                        ? "Pilot turned off. Recorded pilot rounds are kept."
+                        : "Pilot turned on. Start the first round on the pilot page."
+                    )
+                  }
+                />
+              </div>
+              {pilotOn && (
+                <div className="flex flex-wrap items-end justify-between gap-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                  <label className={labelCls}>
+                    Records per round
+                    <select
+                      value={pilotSize}
+                      onChange={(e) =>
+                        savePilot(
+                          { pilot_size: Number(e.target.value) },
+                          "Saved. The next round draws this many records."
+                        )
+                      }
+                      disabled={savingPilot || !isOwner}
+                      className={inputCls}
+                    >
+                      {(PILOT_SIZES as readonly number[]).includes(pilotSize)
+                        ? null
+                        : <option value={pilotSize}>{pilotSize}</option>}
+                      {PILOT_SIZES.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Link
+                    href={`/projects/${project.id}/pilot`}
+                    className="text-sm font-medium text-teal-700 underline-offset-4 hover:underline dark:text-teal-400"
+                  >
+                    Open the pilot round &rarr;
+                  </Link>
+                </div>
+              )}
+              <More>
+                An owner draws a random sample of records (20 to 50 is
+                typical). Each reviewer screens it blind: other
+                reviewers&apos; decisions stay hidden until you have decided
+                every record in the round, or an owner closes it. The pilot
+                page then shows the decisions side by side with Cohen&apos;s
+                kappa (Fleiss&apos; kappa for three or more reviewers) and
+                raw agreement. Refine the criteria and run another round on
+                a fresh sample if agreement is low. Pilot decisions are kept
+                apart from the main screening: they never count toward the
+                PRISMA flow, and pilot records are screened again in the
+                main round. The Report includes a methods sentence for the
+                closed rounds.
+              </More>
+              {pilotMsg && <span className={ok}>{pilotMsg}</span>}
+            </div>
+
+            <div className={panel}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
                   <h2 className={h2}>Independent screening</h2>
                   <p className={lead}>
                     Each record needs more than one reviewer&apos;s opinion,
@@ -589,7 +700,7 @@ export default function SettingsClient({
 const SECTIONS = [
   { id: "general", label: "General", blurb: "Name and registration" },
   { id: "team", label: "Team", blurb: "Members and roles" },
-  { id: "screening", label: "Screening", blurb: "Reviewers, appraisal, snowballing" },
+  { id: "screening", label: "Screening", blurb: "Pilot, reviewers, appraisal" },
   { id: "ai", label: "AI", blurb: "Settings, prompts, disclosure" },
   { id: "integrations", label: "Integrations", blurb: "OpenProject and Zotero" },
 ] as const;

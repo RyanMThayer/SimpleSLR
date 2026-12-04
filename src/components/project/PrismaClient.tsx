@@ -24,6 +24,12 @@ import {
 } from "@/lib/auditLog";
 import { stageKappa } from "@/lib/kappa";
 import { refById } from "@/lib/references";
+import {
+  pilotMethodsSentence,
+  pilotStats,
+  type PilotDecision,
+  type PilotRound,
+} from "@/lib/pilot";
 
 /** Citation line under a methodology block, linking into /references. */
 function Sources({ ids, projectId }: { ids: string[]; projectId: string }) {
@@ -75,6 +81,10 @@ import { snowballStatus } from "@/lib/openproject/progress";
 import { ruleMethodsText, snowballProgress, snowballRuleOf, type SnowballCounts } from "@/lib/snowballRule";
 
 type Data = {
+  /** Pilot screening rounds and their decisions (migration 0038);
+   * kept apart from the screening counts. Empty before the migration. */
+  pilotRounds: PilotRound[];
+  pilotDecisions: PilotDecision[];
   records: RecordRow[];
   decisions: ScreeningDecision[];
   // Conflict resolutions keyed stage:record_id, and the opinions each
@@ -985,7 +995,19 @@ export default function PrismaClient({ project }: { project: Project }) {
       } catch {
         snowball = null;
       }
+      // Pilot rounds (0038). Only closed rounds enter the Report, and
+      // pilot decisions never touch the PRISMA counts.
+      const [pilotRounds, pilotDecisions] = await Promise.all([
+        fetchOptional<PilotRound>((f, t) =>
+          supabase.from("pilot_rounds").select("*").eq("project_id", project.id).order("round_no").range(f, t)
+        ),
+        fetchOptional<PilotDecision>((f, t) =>
+          supabase.from("pilot_decisions").select("*").eq("project_id", project.id).range(f, t)
+        ),
+      ]);
       const d: Data = {
+        pilotRounds: pilotRounds ?? [],
+        pilotDecisions: pilotDecisions ?? [],
         snowball,
         audit,
         ai: buildAiUsage(
@@ -1442,6 +1464,18 @@ export default function PrismaClient({ project }: { project: Project }) {
       }
     : null;
 
+  const pilotSentence = data
+    ? pilotMethodsSentence(
+        data.pilotRounds.map((r) => ({
+          round: r,
+          stats: pilotStats(
+            r.sample_size,
+            data.pilotDecisions.filter((d) => d.round_id === r.id)
+          ),
+        }))
+      )
+    : null;
+
   // Appraisal summary over the included set; blinding and mode
   // discipline live in buildAppraisalRows.
   const appraisalIndependent = project.appraisal_independent === true;
@@ -1476,6 +1510,7 @@ export default function PrismaClient({ project }: { project: Project }) {
           inclusionCriteria: project.inclusion_criteria,
           reasonLabels: (data.reasons ?? []).map((r) => r.label),
           reliability: reliability ?? undefined,
+          pilot: pilotSentence,
           researchObjective: project.research_objective,
           researchQuestion: project.research_question,
           registration: project.registration ?? null,
@@ -1939,15 +1974,22 @@ export default function PrismaClient({ project }: { project: Project }) {
                       enter the statistic.
                     </>
                   )}
+                  {pilotSentence && (
+                    <>
+                      {" "}
+                      {pilotSentence}
+                    </>
+                  )}
                 </p>
                 <Sources
                   projectId={project.id}
                   ids={[
                     "page2021",
                     "waffenschmidt2019",
-                    ...(reliability?.ta || reliability?.ft
+                    ...(reliability?.ta || reliability?.ft || pilotSentence
                       ? ["cohen1960", "fleiss1971", "landiskoch1977"]
                       : []),
+                    ...(pilotSentence ? ["kitchenham2007"] : []),
                   ]}
                 />
               </div>

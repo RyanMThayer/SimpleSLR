@@ -182,7 +182,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
           "Guidelines for performing systematic literature reviews in software engineering",
         venue:
           "EBSE Technical Report EBSE-2007-01, Keele University and Durham University",
-        note: "The SLR guideline used across software engineering and IS. Quality appraisal follows its section 6.3: a quality checklist per study, answered Yes / Partly / No and scored 1 / 0.5 / 0, used to interpret and weigh findings rather than to change which studies were selected.",
+        note: "The SLR guideline used across software engineering and IS. Quality appraisal follows its section 6.3: a quality checklist per study, answered Yes / Partly / No and scored 1 / 0.5 / 0, used to interpret and weigh findings rather than to change which studies were selected. The pilot screening round follows its advice to pilot the selection criteria on a sample, with agreement between reviewers measured by Cohen's kappa, before full screening.",
       },
       {
         id: "dyba2008",
