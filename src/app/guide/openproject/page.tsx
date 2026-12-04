@@ -136,6 +136,10 @@ function TeammatesFigure() {
         <div className={panel}>
           <div className={panelHead}>(a) Team mapping in Project settings</div>
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            <div className="flex justify-between px-3 py-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <span>SimpleSLR member</span>
+              <span>OpenProject user</span>
+            </div>
             {[
               ["Maria Schmidt", "Maria Schmidt", "matched by email"],
               ["Jonas Weber", "J. Weber", "paired by hand"],
