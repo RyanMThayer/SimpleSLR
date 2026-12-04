@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
 import BackLink from "@/components/BackLink";
 
 /**
@@ -24,15 +24,14 @@ export default function LegalPage({
     "text-sm text-zinc-500 underline-offset-4 hover:text-zinc-700 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200";
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
+      <SiteHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
-        {back ? (
-          <BackLink fallback={back.fallback} label={back.label} className={backCls} />
-        ) : (
-          <Link href="/" className={backCls}>
-            &larr; SimpleSLR
-          </Link>
+        {back && (
+          <div className="mb-5">
+            <BackLink fallback={back.fallback} label={back.label} className={backCls} />
+          </div>
         )}
-        <h1 className="mt-5 font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+        <h1 className="font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           {title}
         </h1>
         {updated ? (
@@ -51,13 +50,16 @@ export default function LegalPage({
 
 export function LegalSection({
   heading,
+  id,
   children,
 }: {
   heading: string;
+  /** Anchor for in-page links, e.g. the Guide's step list. */
+  id?: string;
   children: ReactNode;
 }) {
   return (
-    <section>
+    <section id={id} className="scroll-mt-6">
       <h2 className="mb-2 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
         {heading}
       </h2>

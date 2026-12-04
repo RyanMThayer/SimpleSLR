@@ -322,7 +322,7 @@ export default function OpenProjectCard({
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
         Link this review to one &ldquo;Literature review&rdquo; work package in OpenProject. Dates and assignees
         come from OpenProject; SimpleSLR keeps the progress up to date there.{" "}
-        <Link href={`/help/openproject?from=${project.id}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
+        <Link href={`/guide/openproject?from=${project.id}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
           3-step setup guide
         </Link>
       </p>
