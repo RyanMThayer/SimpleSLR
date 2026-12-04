@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { passwordChecks, passwordOk, strengthLabel } from "@/lib/password";
 
@@ -286,14 +287,10 @@ export default function LoginPage() {
     "h-11 rounded-lg border border-zinc-300 bg-white px-3 text-base text-zinc-900 outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-teal-600";
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 px-6 py-10 font-sans dark:bg-zinc-950">
+    <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
+      <SiteHeader />
+      <div className="flex flex-1 flex-col items-center justify-center px-6 py-10">
       <main className="flex w-full max-w-sm flex-col items-center gap-5">
-        <Link
-          href="/"
-          className="font-serif text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
-        >
-          SimpleSLR
-        </Link>
 
         {!configured ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
@@ -517,6 +514,7 @@ export default function LoginPage() {
           </>
         )}
       </main>
+      </div>
       <SiteFooter />
     </div>
   );

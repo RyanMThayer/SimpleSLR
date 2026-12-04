@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
 import { REFERENCE_GROUPS, formatReference } from "@/lib/references";
 
 export const metadata: Metadata = {
@@ -29,14 +30,17 @@ export default async function ReferencesPage({
       : null;
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
+      <SiteHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
-        <Link
-          href={projectId ? `/projects/${projectId}/prisma` : "/"}
-          className="text-sm text-zinc-500 underline-offset-4 hover:text-zinc-700 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200"
-        >
-          {projectId ? <>&larr; Back to the report</> : <>&larr; SimpleSLR</>}
-        </Link>
-        <h1 className="mt-5 font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+        {projectId && (
+          <Link
+            href={`/projects/${projectId}/prisma`}
+            className="mb-5 inline-block text-sm text-zinc-500 underline-offset-4 hover:text-zinc-700 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200"
+          >
+            &larr; Back to the report
+          </Link>
+        )}
+        <h1 className="font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           References
         </h1>
         <p className="mt-3 mb-8 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
@@ -61,7 +65,7 @@ export default async function ReferencesPage({
                   <li
                     key={r.id}
                     id={r.id}
-                    className="scroll-mt-6 border-l-2 border-zinc-200 pl-4 dark:border-zinc-800"
+                    className="scroll-mt-24 border-l-2 border-zinc-200 pl-4 dark:border-zinc-800"
                   >
                     <p className="text-sm leading-6 text-zinc-800 dark:text-zinc-200">
                       {r.doi ? (

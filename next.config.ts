@@ -41,6 +41,14 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // The Zotero and OpenProject setup guides moved under /guide; old
+  // links (bookmarks, earlier builds of the settings cards) still work.
+  async redirects() {
+    return [
+      { source: "/help/:slug", destination: "/guide/:slug", permanent: true },
+      { source: "/help", destination: "/guide", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

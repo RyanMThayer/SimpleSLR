@@ -13,7 +13,7 @@ export default function OpenProjectHelpPage() {
     <LegalPage
       title="Connecting OpenProject"
       updated="December 1, 2026"
-      back={{ label: "Back", fallback: "/dashboard" }}
+      back={{ label: "Back", fallback: "/guide" }}
     >
       <LegalSection heading="Quick start (about 5 minutes)">
         <ol className="list-decimal space-y-3 pl-5">
