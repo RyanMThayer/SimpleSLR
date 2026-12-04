@@ -156,7 +156,7 @@ export default function Home() {
           </ol>
         </section>
 
-        <section id="features" className="scroll-mt-6 py-16">
+        <section id="features" className="scroll-mt-24 py-16">
           <h2 className="mb-8 text-center font-serif text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
             What SimpleSLR covers
           </h2>

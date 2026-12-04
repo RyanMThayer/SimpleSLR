@@ -211,7 +211,7 @@ export default function GuidePage() {
             list beside the cards on large ones. */}
         <div className="mt-8 lg:grid lg:grid-cols-[200px_1fr] lg:gap-10">
           <nav aria-label="Steps" className="mb-8 lg:mb-0">
-            <ol className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:gap-1 lg:overflow-visible">
+            <ol className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-24 lg:flex-col lg:gap-1 lg:overflow-visible">
               {STEPS.map((s, i) => (
                 <li key={s.id} className="shrink-0">
                   <a
@@ -241,7 +241,7 @@ export default function GuidePage() {
               <section
                 key={s.id}
                 id={s.id}
-                className="scroll-mt-6 rounded-xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
+                className="scroll-mt-24 rounded-xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
               >
                 <div className="flex items-start gap-4">
                   <div className="shrink-0 [&>span]:mb-0">
@@ -293,7 +293,7 @@ export default function GuidePage() {
               </section>
             ))}
 
-            <section id="tools" className="scroll-mt-6 pt-4">
+            <section id="tools" className="scroll-mt-24 pt-4">
               <h2 className="mb-3 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
                 Connecting other tools
               </h2>

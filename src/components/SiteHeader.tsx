@@ -61,7 +61,7 @@ export default function SiteHeader() {
   ) : null;
 
   return (
-    <header className="border-b border-zinc-200 bg-zinc-50 print:hidden dark:border-zinc-800 dark:bg-zinc-950">
+    <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] print:hidden dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex w-full items-center justify-between gap-4 px-6 py-4 sm:px-8 lg:px-12">
         <Link
           href="/"

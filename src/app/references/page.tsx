@@ -65,7 +65,7 @@ export default async function ReferencesPage({
                   <li
                     key={r.id}
                     id={r.id}
-                    className="scroll-mt-6 border-l-2 border-zinc-200 pl-4 dark:border-zinc-800"
+                    className="scroll-mt-24 border-l-2 border-zinc-200 pl-4 dark:border-zinc-800"
                   >
                     <p className="text-sm leading-6 text-zinc-800 dark:text-zinc-200">
                       {r.doi ? (
