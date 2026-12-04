@@ -12,7 +12,7 @@ export default function OpenProjectHelpPage() {
   return (
     <LegalPage
       title="Connecting OpenProject"
-      updated="December 1, 2026"
+      updated="December 4, 2026"
       back={{ label: "Back", fallback: "/guide" }}
     >
       <LegalSection heading="Quick start (about 5 minutes)">
@@ -53,23 +53,28 @@ export default function OpenProjectHelpPage() {
       <LegalSection heading="For teams (optional)">
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Bot user.</b> Create the token as a separate user, such as &ldquo;SimpleSLR Bot&rdquo;, with a role
-            that can only edit work packages, manage subtasks and comment. Updates then show as the bot&apos;s,
-            not yours.
+            <b>Bot user.</b> Every progress update, status change and comment SimpleSLR makes in OpenProject
+            appears under the name of whoever created the token. To keep these separate from your own activity,
+            create the token as a separate user, such as &ldquo;SimpleSLR Bot&rdquo;, with a role that can only
+            edit work packages, manage subtasks and comment.
           </li>
           <li>
-            <b>Instant updates.</b> An admin can add a webhook under{" "}
-            <i>Administration &gt; API and webhooks &gt; Webhooks</i> using the URL and secret shown in Project
-            settings. Without it, dates refresh when someone opens the review.
+            <b>Instant updates.</b> Changes to dates or assignees in OpenProject appear in SimpleSLR right away
+            instead of the next time someone opens the review. To set it up, an OpenProject admin adds a webhook
+            under <i>Administration &gt; API and webhooks &gt; Webhooks</i> with the URL and secret shown in{" "}
+            <i>Project settings &gt; OpenProject</i>.
           </li>
           <li>
-            <b>% complete.</b> If % complete doesn&apos;t change in OpenProject, set{" "}
-            <i>Administration &gt; Work packages &gt; Progress tracking</i> to work-based.
+            <b>% complete.</b> In status-based progress mode, OpenProject does not let other tools set %
+            complete, so only the status and progress comments update. To have % complete follow the review, an
+            admin sets <i>Administration &gt; Work packages &gt; Progress tracking</i> to work-based.
           </li>
           <li>
-            <b>Teammates.</b> SimpleSLR matches teammates to OpenProject users by email. Pair anyone else by hand
-            under <i>Project settings &gt; OpenProject &gt; Team mapping</i>. Nobody is added or removed on
-            either side.
+            <b>Teammates.</b> When a stage is assigned to someone in OpenProject, the schedule on the review
+            overview shows that teammate by their SimpleSLR name, and each teammate sees a note with the
+            deadlines for their own stages. SimpleSLR links people by matching email addresses; pair anyone
+            else by hand under <i>Project settings &gt; OpenProject &gt; Team mapping</i>. Nobody is added,
+            removed or assigned on either side.
           </li>
         </ul>
       </LegalSection>
