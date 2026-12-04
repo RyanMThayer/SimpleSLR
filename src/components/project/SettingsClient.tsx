@@ -17,6 +17,13 @@ import { noAutofill } from "@/lib/ui";
 import Link from "next/link";
 import { DEFAULT_PILOT_SIZE, PILOT_SIZES } from "@/lib/pilot";
 import PilotSources from "@/components/project/PilotSources";
+import MethodSources from "@/components/MethodSources";
+import ResearchQuestionsCard from "@/components/project/protocol/ResearchQuestionsCard";
+import SearchSetupEditor from "@/components/project/protocol/SearchSetupEditor";
+import EligibilityCriteria from "@/components/project/protocol/EligibilityCriteria";
+import HighlightingCard from "@/components/project/HighlightingCard";
+import { hydrateConfig } from "@/lib/searchQuery";
+import type { SearchConfig } from "@/lib/types";
 
 export default function SettingsClient({
   project,
@@ -53,11 +60,13 @@ export default function SettingsClient({
   }, [project.id, userId]);
   // Which section is showing. Follows the URL hash (#ai, #team, ...)
   // so other pages can link straight to a section.
-  const [tab, setTab] = useState<SectionId>("general");
+  const [tab, setTab] = useState<SectionId>("protocol");
   useEffect(() => {
     const fromHash = () => {
       const h = window.location.hash.slice(1);
-      if (isSection(h)) setTab(h);
+      // "#general" was this section's name before the protocol joined it.
+      if (h === "general") setTab("protocol");
+      else if (isSection(h)) setTab(h);
     };
     fromHash();
     window.addEventListener("hashchange", fromHash);
@@ -68,6 +77,10 @@ export default function SettingsClient({
     window.history.replaceState(null, "", `#${id}`);
   }
   const [message, setMessage] = useState<string | null>(null);
+  // Search setup, shared with the Discovery page's editor.
+  const [searchConfig, setSearchConfig] = useState<SearchConfig>(() =>
+    hydrateConfig(project.search_config)
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Independent screening: opinions required per record and stage.
@@ -247,7 +260,7 @@ export default function SettingsClient({
       );
       return;
     }
-    setMessage("Saved. Reload other pages to see the changes.");
+    setMessage("Saved.");
   }
 
   const inputCls =
@@ -309,13 +322,20 @@ export default function SettingsClient({
 
           {/* Every section stays mounted so unsaved input and loaded
               integration state survive switching tabs. */}
-          <section hidden={tab !== "general"} aria-label="General">
+          <section hidden={tab !== "protocol"} aria-label="Review protocol">
+            <p className={`${lead} mb-6`}>
+              The plan the team follows, in one place. Each part below is the
+              same data, and the same editor, as on the page where it is used:
+              a change made here shows there, and the other way around.
+            </p>
+
             <div className={panel}>
               <div>
                 <h2 className={h2}>About this review</h2>
                 <p className={lead}>
                   The name and description appear on the dashboard and the
-                  project page.
+                  project page. Registration and protocol link are reported
+                  under PRISMA 2020 item 24.
                 </p>
               </div>
               <label className={labelCls}>
@@ -379,19 +399,51 @@ export default function SettingsClient({
                 {message && <span className={ok}>{message}</span>}
               </div>
             </div>
-            <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-              <p className="mb-1 font-medium text-zinc-700 dark:text-zinc-300">
-                Looking for something else?
-              </p>
-              <ul className="list-disc space-y-0.5 pl-5">
-                <li>Research objective and questions: the project page.</li>
-                <li>Search string and limits: the Discovery page.</li>
-                <li>
-                  Inclusion and exclusion criteria, exclusion reasons and
-                  highlight keywords: the screening room.
-                </li>
-              </ul>
-            </div>
+
+            <ProtocolGroup title="Research aim" usedOn="Project page" href={`/projects/${project.id}`}>
+              <ResearchQuestionsCard
+                projectId={project.id}
+                initialObjective={project.research_objective}
+                initialQuestions={project.research_question}
+                canEdit={isOwner}
+              />
+            </ProtocolGroup>
+
+            <ProtocolGroup title="Search strategy" usedOn="Discovery" href={`/projects/${project.id}/discovery`}>
+              <SearchSetupEditor
+                projectId={project.id}
+                config={searchConfig}
+                onConfigChange={setSearchConfig}
+                readOnly={!isOwner}
+              />
+            </ProtocolGroup>
+
+            <ProtocolGroup title="Eligibility criteria" usedOn="Screening room" href={`/projects/${project.id}/screen`}>
+              <div className={panel}>
+                <p className={lead}>
+                  The exclusion criteria are the exclusion reasons: each one
+                  is an exclude button and hotkey in the screening room, and
+                  the reasons the PRISMA diagram counts at full text.
+                </p>
+                <EligibilityCriteria
+                  projectId={project.id}
+                  initialInclusion={project.inclusion_criteria}
+                  isOwner={isOwner}
+                />
+              </div>
+            </ProtocolGroup>
+
+            <ProtocolGroup title="Highlight keywords" usedOn="Screening room" href={`/projects/${project.id}/screen`}>
+              <div className={panel}>
+                <p className={lead}>
+                  Marked in titles and abstracts while screening: include
+                  terms in green, exclude terms in red. A reading aid only;
+                  they never decide a record.
+                </p>
+                <HighlightingCard project={project} alwaysOpen canEdit={isOwner} />
+              </div>
+            </ProtocolGroup>
+
             {isOwner && (
               <DeleteReviewCard projectId={project.id} projectName={project.name} />
             )}
@@ -409,8 +461,7 @@ export default function SettingsClient({
                   <p className={lead}>
                     Before full screening, every reviewer screens the same
                     random sample on their own. The team compares decisions
-                    and agreement, then refines the criteria, following
-                    Kitchenham and Charters (2007).
+                    and agreement, then refines the criteria.
                   </p>
                 </div>
                 <Switch
@@ -550,6 +601,7 @@ export default function SettingsClient({
                 write that records were screened independently by multiple
                 reviewers.
               </More>
+              <MethodSources sources={[{ id: "waffenschmidt2019" }]} />
               {reqMsg && <span className={ok}>{reqMsg}</span>}
             </div>
 
@@ -558,8 +610,8 @@ export default function SettingsClient({
                 <div>
                   <h2 className={h2}>Quality appraisal</h2>
                   <p className={lead}>
-                    Score each full-text study against a checklist,
-                    following Kitchenham and Charters (2007).
+                    Score each full-text study against a quality
+                    checklist.
                   </p>
                 </div>
                 <Switch
@@ -611,6 +663,13 @@ export default function SettingsClient({
                 outcomes. Turning it off hides it everywhere but keeps any
                 judgments already recorded.
               </More>
+              <MethodSources
+                sources={[
+                  { id: "kitchenham2007", where: "Section 6.3" },
+                  { id: "dyba2008", where: "the IS and eGovernment checklist" },
+                  { id: "hong2018", where: "the mixed methods checklist" },
+                ]}
+              />
               {appraisalMsg && <span className={ok}>{appraisalMsg}</span>}
             </div>
 
@@ -622,6 +681,7 @@ export default function SettingsClient({
                 </p>
               </div>
               <SnowballRuleBar project={project} userId={userId} />
+              <MethodSources sources={[{ id: "wohlin2014" }]} />
             </div>
           </section>
 
@@ -700,7 +760,7 @@ export default function SettingsClient({
 }
 
 const SECTIONS = [
-  { id: "general", label: "General", blurb: "Name and registration" },
+  { id: "protocol", label: "Review protocol", blurb: "Questions, search, criteria" },
   { id: "team", label: "Team", blurb: "Members and roles" },
   { id: "screening", label: "Screening", blurb: "Pilot, reviewers, appraisal" },
   { id: "ai", label: "AI", blurb: "Settings, prompts, disclosure" },
@@ -754,5 +814,38 @@ function More({ children }: { children: ReactNode }) {
       </summary>
       <p className="mt-2">{children}</p>
     </details>
+  );
+}
+
+/**
+ * One part of the review protocol, with a link to the page where the
+ * same data is used.
+ */
+function ProtocolGroup({
+  title,
+  usedOn,
+  href,
+  children,
+}: {
+  title: string;
+  usedOn: string;
+  href: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mb-6">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+          {title}
+        </p>
+        <Link
+          href={href}
+          className="text-xs text-teal-700 underline-offset-4 hover:underline dark:text-teal-400"
+        >
+          Also on: {usedOn} &rarr;
+        </Link>
+      </div>
+      {children}
+    </div>
   );
 }

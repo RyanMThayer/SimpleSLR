@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { mergeKeywords, seedKeywords } from "@/lib/keywordSeed";
 import { noAutofill } from "@/lib/ui";
+import { announceProtocolChange, useProtocolRefresh } from "@/lib/protocolSync";
 import type { Project, SearchConfig } from "@/lib/types";
 
 /**
@@ -11,16 +12,24 @@ import type { Project, SearchConfig } from "@/lib/types";
  * screening room's sidebar. Include terms show green in titles and
  * abstracts, exclude terms red. "Suggest from search string" seeds
  * both lists from the Discovery page's search strategy and never
- * clobbers manual terms; nothing is saved until Save.
+ * clobbers manual terms; nothing is saved until Save. The same card
+ * sits in Settings > Review protocol (always open there); the two
+ * reload each other after a save.
  */
 export default function HighlightingCard({
   project,
   onSaved,
+  alwaysOpen = false,
+  canEdit = true,
 }: {
   project: Project;
-  onSaved: (include: string[], exclude: string[]) => void;
+  onSaved?: (include: string[], exclude: string[]) => void;
+  /** Settings shows the fields without the show/hide toggle. */
+  alwaysOpen?: boolean;
+  canEdit?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const from = useId();
+  const [open, setOpen] = useState(alwaysOpen);
   const [includeKw, setIncludeKw] = useState(
     project.include_keywords.join(", ")
   );
@@ -31,6 +40,28 @@ export default function HighlightingCard({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [saved, setSaved] = useState({
+    include: project.include_keywords.join(", "),
+    exclude: project.exclude_keywords.join(", "),
+  });
+  const dirty = includeKw !== saved.include || excludeKw !== saved.exclude;
+
+  const reload = useCallback(async () => {
+    if (dirty) return;
+    const { data } = await createClient()
+      .from("projects")
+      .select("include_keywords, exclude_keywords")
+      .eq("id", project.id)
+      .maybeSingle();
+    if (!data) return;
+    const inc = (data.include_keywords ?? []) as string[];
+    const exc = (data.exclude_keywords ?? []) as string[];
+    setSaved({ include: inc.join(", "), exclude: exc.join(", ") });
+    setIncludeKw(inc.join(", "));
+    setExcludeKw(exc.join(", "));
+    onSaved?.(inc, exc);
+  }, [dirty, project.id, onSaved]);
+  useProtocolRefresh(project.id, ["keywords"], reload, from);
 
   function parseKeywords(s: string): string[] {
     return [
@@ -98,25 +129,40 @@ export default function HighlightingCard({
       return;
     }
     setMessage("Saved; highlighting updates immediately.");
-    onSaved(include, exclude);
+    setSaved({ include: include.join(", "), exclude: exclude.join(", ") });
+    setIncludeKw(include.join(", "));
+    setExcludeKw(exclude.join(", "));
+    onSaved?.(include, exclude);
+    announceProtocolChange(project.id, "keywords", from);
   }
 
   const inputCls =
     "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50";
 
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between text-sm font-semibold text-zinc-900 dark:text-zinc-50"
-      >
-        Highlighting
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">
-          {open ? "hide" : "show"}
-        </span>
-      </button>
+    <div
+      className={
+        alwaysOpen
+          ? ""
+          : "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+      }
+    >
+      {!alwaysOpen && (
+        <button
+          onClick={() => setOpen(!open)}
+          className="flex w-full items-center justify-between text-sm font-semibold text-zinc-900 dark:text-zinc-50"
+        >
+          Highlighting
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            {open ? "hide" : "show"}
+          </span>
+        </button>
+      )}
       {open && (
-        <div className="mt-3 flex flex-col gap-3">
+        <fieldset
+          disabled={!canEdit}
+          className={`m-0 flex min-w-0 flex-col gap-3 border-0 p-0 ${alwaysOpen ? "" : "mt-3"}`}
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-zinc-600 dark:text-zinc-400">
               Green marks include terms, red marks exclude terms.
@@ -169,7 +215,7 @@ export default function HighlightingCard({
               </span>
             )}
           </div>
-        </div>
+        </fieldset>
       )}
     </div>
   );

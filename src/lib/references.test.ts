@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   REFERENCE_GROUPS,
+  apaAuthors,
+  apaParts,
+  formatApa,
   formatReference,
   refById,
 } from "./references";
@@ -82,5 +85,55 @@ describe("reference data", () => {
     expect(formatReference(refById("cohen1960"))).toBe(
       "Cohen J (1960). A coefficient of agreement for nominal scales. Educational and Psychological Measurement 20(1):37–46. doi:10.1177/001316446002000104"
     );
+  });
+});
+
+describe("APA 7 entries", () => {
+  it("formats authors with initials, particles and hyphens", () => {
+    expect(apaAuthors("Cohen J")).toBe("Cohen, J.");
+    expect(apaAuthors("Kitchenham B, Charters S")).toBe(
+      "Kitchenham, B., & Charters, S."
+    );
+    expect(apaAuthors("Landis JR, Koch GG")).toBe("Landis, J. R., & Koch, G. G.");
+    expect(apaAuthors("vom Brocke J, Simons A, Niehaves B")).toBe(
+      "vom Brocke, J., Simons, A., & Niehaves, B."
+    );
+    expect(apaAuthors("Metzendorf M-I")).toBe("Metzendorf, M.-I.");
+    expect(apaAuthors("Hong QN, Fàbregues S, et al.")).toBe(
+      "Hong, Q. N., Fàbregues, S., et al."
+    );
+  });
+
+  it("splits journal articles into journal, volume, issue and pages", () => {
+    expect(formatApa(refById("cohen1960"))).toBe(
+      "Cohen, J. (1960). A coefficient of agreement for nominal scales. Educational and Psychological Measurement, 20(1), 37–46. https://doi.org/10.1177/001316446002000104"
+    );
+    expect(apaParts(refById("page2021")).journal).toEqual({
+      name: "BMJ",
+      volume: "372",
+      issue: undefined,
+      pages: "n71",
+    });
+  });
+
+  it("keeps reports, proceedings and chapters as written, with their URL", () => {
+    const k = apaParts(refById("kitchenham2007"));
+    expect(k.journal).toBeUndefined();
+    expect(k.link).toMatch(/^https:\/\//);
+    expect(apaParts(refById("lefebvre2025")).journal).toBeUndefined();
+    expect(apaParts(refById("vombrocke2009")).journal).toBeUndefined();
+  });
+
+  it("links every source the Settings cards cite", () => {
+    for (const id of [
+      "kitchenham2007",
+      "lefebvre2025",
+      "waffenschmidt2019",
+      "dyba2008",
+      "hong2018",
+      "wohlin2014",
+    ]) {
+      expect(apaParts(refById(id)).link).toMatch(/^https:\/\//);
+    }
   });
 });
