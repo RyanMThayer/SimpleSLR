@@ -27,9 +27,6 @@ export default function AboutPage() {
           </Link>{" "}
           page lists the sources.
         </p>
-        <p>
-          The source code will be published as open source.
-        </p>
       </LegalSection>
 
       <LegalSection heading="Developer">
