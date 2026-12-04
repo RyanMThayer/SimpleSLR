@@ -70,6 +70,8 @@ export type FactSheetInput = {
     ta: KappaResult | null;
     ft: KappaResult | null;
   };
+  /** Methods sentence for the closed pilot screening rounds (0038). */
+  pilot?: string | null;
   /** Research objective and question as recorded (Item 4). */
   researchObjective?: string | null;
   researchQuestion?: string | null;
@@ -404,6 +406,9 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
       value:
         "individual decisions concealed until each record reached its required number of assessments",
     });
+  }
+  if (input.pilot) {
+    selRows.push({ label: "Pilot of eligibility criteria", value: input.pilot });
   }
   if (input.reliability?.ta) {
     selRows.push({

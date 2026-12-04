@@ -28,7 +28,10 @@ export type DecisionLite = {
 };
 
 /** Landis and Koch (1977) interpretation band for a kappa value. */
-export function landisKoch(k: number): string {
+export function landisKoch(raw: number): string {
+  // Band the value as displayed (two decimals), so 0.6000000001 from
+  // floating point reads "moderate" next to "0.60".
+  const k = Math.round(raw * 100) / 100;
   if (k < 0) return "poor";
   if (k <= 0.2) return "slight";
   if (k <= 0.4) return "fair";

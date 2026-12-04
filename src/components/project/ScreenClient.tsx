@@ -1650,6 +1650,15 @@ export default function ScreenClient({
         >
           Strip view
         </button>
+        {project.pilot_enabled === true && stage === "title_abstract" && (
+          <Link
+            href={`/projects/${project.id}/pilot`}
+            className="rounded-md border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            title="All reviewers screen the same sample independently to calibrate the criteria before full screening."
+          >
+            Pilot round
+          </Link>
+        )}
         {stage === "title_abstract" && !reviewing && (
           <div className="ml-auto">
             <PrescreenPanel
