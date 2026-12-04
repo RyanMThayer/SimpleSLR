@@ -61,7 +61,7 @@ export default function SiteHeader() {
 
   return (
     <header className="border-b border-zinc-200 bg-zinc-50 print:hidden dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
+      <div className="flex w-full items-center justify-between gap-4 px-6 py-4 sm:px-8 lg:px-12">
         <Link
           href="/"
           className="font-serif text-lg font-semibold text-zinc-900 hover:text-zinc-600 dark:text-zinc-50 dark:hover:text-zinc-300"

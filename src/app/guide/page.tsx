@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import LegalPage, { LegalSection } from "@/components/LegalPage";
+import type { ReactNode } from "react";
+import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
+import FeatureIcon, { type FeatureIconName } from "@/components/FeatureIcons";
 
 export const metadata: Metadata = {
   title: "Guide · SimpleSLR",
@@ -9,176 +12,311 @@ export const metadata: Metadata = {
 };
 
 const link = "text-teal-700 underline underline-offset-2 dark:text-teal-400";
-const key =
-  "rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-[12px] dark:border-zinc-700 dark:bg-zinc-900";
 
-const STEPS = [
-  { id: "setup", title: "Set up the review" },
-  { id: "search", title: "Search and import" },
-  { id: "screen", title: "Screen" },
-  { id: "snowball", title: "Snowball" },
-  { id: "synthesize", title: "Synthesize" },
-  { id: "report", title: "Report" },
+type Step = {
+  id: string;
+  title: string;
+  icon: FeatureIconName;
+  /** Where in the app the step happens. */
+  where: string;
+  summary: string;
+  points: ReactNode[];
+  /** Optional extra block under the bullets (e.g. the key legend). */
+  extra?: ReactNode;
+  /** Optional screenshot in /public, shown beside the bullets. */
+  image?: { src: string; alt: string };
+};
+
+const KEYS: [string, string][] = [
+  ["I", "Include"],
+  ["E", "Exclude"],
+  ["1–9", "Exclusion reason"],
+  ["U", "Undo"],
+  ["← →", "Previous / next"],
+  ["N", "No access (full text)"],
+];
+
+const KeyLegend = (
+  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+    {KEYS.map(([k, label]) => (
+      <div
+        key={k}
+        className="flex items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-950"
+      >
+        <kbd className="min-w-7 whitespace-nowrap rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-center font-mono text-[12px] text-zinc-800 shadow-[0_1px_0_rgba(0,0,0,0.08)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+          {k}
+        </kbd>
+        <span className="text-[13px] text-zinc-600 dark:text-zinc-400">{label}</span>
+      </div>
+    ))}
+  </div>
+);
+
+const STEPS: Step[] = [
+  {
+    id: "setup",
+    title: "Set up the review",
+    icon: "setup",
+    where: "Dashboard › New review",
+    summary: "Name the review and decide how your team will work.",
+    points: [
+      "Name, short description and research objective.",
+      <>
+        <b>AI on or off.</b> With AI off, nothing is sent to a model, and the
+        report says so.
+      </>,
+      <>
+        <b>Team.</b> Invite teammates by email and choose single or
+        independent dual screening.
+      </>,
+      <>
+        <b>Optional modules.</b> Turn on source quality appraisal if your
+        protocol calls for it.
+      </>,
+      "Add research questions on the project page; change settings any time.",
+    ],
+  },
+  {
+    id: "search",
+    title: "Search and import",
+    icon: "search",
+    where: "Discovery",
+    summary: "Build the search string once and run it in each database.",
+    points: [
+      "Concept groups are joined with AND, terms inside a group with OR.",
+      "The string is translated into each database's query syntax.",
+      "Record the raw hit count and the string as run, per database.",
+      "Import RIS, BibTeX or CSV exports, or a Zotero collection.",
+      "Duplicates are flagged on arrival (Records › Duplicates).",
+    ],
+  },
+  {
+    id: "screen",
+    title: "Screen",
+    icon: "dual",
+    where: "Screen",
+    summary: "Title and abstract, then full text, from the keyboard.",
+    points: [
+      <>
+        <b>Independent screening.</b> Reviewers decide blind; disagreements
+        become conflicts the team settles, and agreement is reported as
+        Cohen&apos;s or Fleiss&apos; kappa.
+      </>,
+      <>
+        <b>AI prescreen (optional).</b> Removes only unmistakably ineligible
+        records, which can be restored. Validate mode tests it on records
+        your team already screened.
+      </>,
+    ],
+    extra: KeyLegend,
+  },
+  {
+    id: "snowball",
+    title: "Snowball",
+    icon: "snowball",
+    where: "Snowball",
+    summary: "Search outward from the papers you included.",
+    points: [
+      <>
+        <b>Backward:</b> the references of each included paper.
+      </>,
+      <>
+        <b>Forward:</b> the papers that cite it.
+      </>,
+      "Candidates come from OpenAlex or a Scopus or Web of Science export.",
+      "Known papers are recognized; new ones go to screening with their seed recorded.",
+      "The citation map shows how the corpus connects.",
+    ],
+  },
+  {
+    id: "synthesize",
+    title: "Synthesize",
+    icon: "concepts",
+    where: "Reading room · Concept matrix",
+    summary: "Code passages in the PDF and build the concept matrix.",
+    points: [
+      "Select a passage in the PDF and assign it to a concept.",
+      "Excerpts become highlights the whole team sees.",
+      "The concept matrix collects excerpts by concept and paper (Webster & Watson, 2002).",
+      <>
+        <b>With AI on:</b> suggested concepts with quotes checked against the
+        text; a person accepts each one.
+      </>,
+      <>
+        <b>With appraisal on:</b> rate each included study against your
+        checklist.
+      </>,
+    ],
+  },
+  {
+    id: "report",
+    title: "Report",
+    icon: "prisma",
+    where: "Report",
+    summary: "What the methods section needs, generated from your review.",
+    points: [
+      "PRISMA 2020 flow diagram drawn from your counts.",
+      "A methods summary of the procedures you used, with citations.",
+      "Exports: diagram (PNG), screening log (CSV), included studies (BibTeX) and a full backup.",
+    ],
+  },
 ];
 
 /**
- * The public how-to: one section per stage of a review, in the order
- * the app's project page lists them. Describe only shipped behavior;
- * keep it short and point to the page in the app where each step
- * happens.
+ * The public how-to: one card per stage of a review, in the order the
+ * project page lists them. Describe only shipped behavior. A step can
+ * carry a screenshot (Step.image) once one is available.
  */
 export default function GuidePage() {
   return (
-    <LegalPage title="Guide">
-      <p className="-mt-3 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-        How a review runs in SimpleSLR, from setting up a project to the
-        report. Each step names the page in the app where it happens. The{" "}
-        <Link href="/references" className={link}>
-          Methods
-        </Link>{" "}
-        page lists the literature each procedure follows.
-      </p>
+    <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10 sm:px-8">
+        <div className="max-w-2xl">
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            Guide
+          </h1>
+          <p className="mt-3 text-[15px] leading-7 text-zinc-600 dark:text-zinc-400">
+            A review in six steps, from setup to the report. Each step names
+            the page in the app where it happens; the{" "}
+            <Link href="/references" className={link}>
+              Methods
+            </Link>{" "}
+            page lists the literature each procedure follows.
+          </p>
+        </div>
 
-      <nav aria-label="Steps">
-        <ol className="grid gap-x-6 gap-y-1 text-sm sm:grid-flow-col sm:grid-rows-3">
-          {STEPS.map((s, i) => (
-            <li key={s.id} className="flex gap-2">
-              <span className="w-4 shrink-0 text-right tabular-nums text-zinc-400 dark:text-zinc-500">
-                {i + 1}.
-              </span>
-              <a href={`#${s.id}`} className={link}>
-                {s.title}
-              </a>
-            </li>
-          ))}
-        </ol>
-      </nav>
+        {/* Step navigation: a row of chips on small screens, a sticky
+            list beside the cards on large ones. */}
+        <div className="mt-8 lg:grid lg:grid-cols-[200px_1fr] lg:gap-10">
+          <nav aria-label="Steps" className="mb-8 lg:mb-0">
+            <ol className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:gap-1 lg:overflow-visible">
+              {STEPS.map((s, i) => (
+                <li key={s.id} className="shrink-0">
+                  <a
+                    href={`#${s.id}`}
+                    className="flex items-center gap-2.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:border-teal-300 hover:text-zinc-900 lg:rounded-md lg:border-transparent lg:bg-transparent lg:px-2 lg:hover:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 lg:dark:border-transparent lg:dark:bg-transparent lg:dark:hover:bg-zinc-900"
+                  >
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full border border-teal-700 text-[11px] font-semibold tabular-nums text-teal-700 dark:border-teal-400 dark:text-teal-400">
+                      {i + 1}
+                    </span>
+                    {s.title}
+                  </a>
+                </li>
+              ))}
+              <li className="hidden lg:mt-4 lg:block lg:border-t lg:border-zinc-200 lg:pt-4 dark:lg:border-zinc-800">
+                <a
+                  href="#tools"
+                  className="block rounded-md px-2 py-1.5 text-sm text-zinc-500 hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                >
+                  Zotero and OpenProject
+                </a>
+              </li>
+            </ol>
+          </nav>
 
-      <LegalSection id="setup" heading="1. Set up the review">
-        <p>
-          From the dashboard, start a new review. Give it a name, a short
-          description and the research objective, then make three choices:
-        </p>
-        <ul className="list-disc space-y-2 pl-5">
-          <li>
-            <b>AI assistance on or off.</b> With AI off, no record or PDF is
-            ever sent to a model, and the report says so. With AI on, each
-            member uses their own Anthropic or OpenAI API key, which stays
-            in their browser.
-          </li>
-          <li>
-            <b>Team and screening.</b> Invite teammates by email, and choose
-            single screening or independent dual screening, where two
-            reviewers decide each record without seeing each other&apos;s
-            call.
-          </li>
-          <li>
-            <b>Optional modules.</b> Turn on source quality appraisal if your
-            protocol calls for it.
-          </li>
-        </ul>
-        <p>
-          Add the research questions on the project page. Team, screening
-          quotas and API keys can be changed later in <i>Project settings</i>.
-        </p>
-      </LegalSection>
+          <div className="flex flex-col gap-5">
+            {STEPS.map((s, i) => (
+              <section
+                key={s.id}
+                id={s.id}
+                className="scroll-mt-6 rounded-xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <div className="flex items-start gap-4">
+                  <div className="shrink-0 [&>span]:mb-0">
+                    <FeatureIcon name={s.icon} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-400">
+                      Step {i + 1} · {s.where}
+                    </p>
+                    <h2 className="mt-1 font-serif text-xl font-semibold text-zinc-900 dark:text-zinc-50">
+                      {s.title}
+                    </h2>
+                    <p className="mt-1 text-[15px] text-zinc-600 dark:text-zinc-400">
+                      {s.summary}
+                    </p>
+                  </div>
+                </div>
 
-      <LegalSection id="search" heading="2. Search and import">
-        <p>
-          On the <i>Discovery</i> page, build the search string from concept
-          groups: groups are combined with AND, terms inside a group with
-          OR. Add each database you search; SimpleSLR translates the string
-          into that database&apos;s query syntax, and you record the raw hit
-          count and the string as run.
-        </p>
-        <p>
-          Import each database&apos;s export (RIS, BibTeX, CSV) into it, or
-          import a Zotero collection. Duplicates are flagged on arrival;
-          check them under <i>Records &gt; Duplicates</i>.
-        </p>
-      </LegalSection>
+                <div
+                  className={
+                    s.image
+                      ? "mt-5 grid gap-6 md:grid-cols-[1fr_minmax(0,320px)]"
+                      : "mt-5"
+                  }
+                >
+                  <div>
+                    <ul className="flex flex-col gap-2 text-sm leading-6 text-zinc-700 dark:text-zinc-300">
+                      {s.points.map((p, j) => (
+                        <li key={j} className="flex gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-teal-700/60 dark:bg-teal-400/60"
+                          />
+                          <span>{p}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {s.extra}
+                  </div>
+                  {s.image && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={s.image.src}
+                      alt={s.image.alt}
+                      className="w-full rounded-lg border border-zinc-200 dark:border-zinc-800"
+                    />
+                  )}
+                </div>
+              </section>
+            ))}
 
-      <LegalSection id="screen" heading="3. Screen">
-        <p>
-          The <i>Screen</i> page runs title and abstract screening, then full
-          text screening, against your exclusion reasons. It is built for
-          the keyboard: <kbd className={key}>I</kbd> includes,{" "}
-          <kbd className={key}>E</kbd> excludes, each exclusion reason has its
-          own key, <kbd className={key}>U</kbd> undoes, and the arrow keys
-          move between records. At full text, <kbd className={key}>N</kbd>{" "}
-          marks a paper you could not obtain.
-        </p>
-        <p>
-          With independent screening, disagreements become conflicts that
-          the team settles together, and each resolution is logged. The
-          report gives agreement as Cohen&apos;s kappa for two reviewers or
-          Fleiss&apos; kappa for more.
-        </p>
-        <p>
-          With AI on, the optional <i>AI prescreen</i> removes only records
-          that are unmistakably ineligible; anything less certain stays with
-          your team. Removed records are counted in the PRISMA diagram as
-          marked ineligible by automation tools and can be restored with one click. Its
-          validate mode replays the prescreen on records your team already
-          screened, so you can check it before you rely on it.
-        </p>
-      </LegalSection>
-
-      <LegalSection id="snowball" heading="4. Snowball">
-        <p>
-          Once papers are included after full text, the <i>Snowball</i> page
-          uses them as seeds for backward (their references) and forward
-          (papers citing them) searching. Candidates come from OpenAlex, or
-          from a file exported from Scopus or Web of Science. Papers already
-          in the corpus are recognized, new ones go through screening like
-          any other record, and each one keeps the seed it came from. The
-          citation map shows how the corpus connects.
-        </p>
-      </LegalSection>
-
-      <LegalSection id="synthesize" heading="5. Synthesize">
-        <p>
-          In the <i>Reading room</i> (under <i>Synthesize</i>), open an included
-          paper&apos;s PDF, select a passage and assign it to a concept. The
-          excerpt becomes a highlight the whole team sees. The <i>Concept matrix</i>
-          collects every excerpt by concept and paper, following Webster and
-          Watson (2002), and exports per concept.
-        </p>
-        <p>
-          With AI on, the AI can suggest concepts with quotes that are
-          checked against the paper&apos;s text; a person accepts or rejects
-          each one. With quality appraisal on, rate each included study
-          against your checklist in the reading room.
-        </p>
-      </LegalSection>
-
-      <LegalSection id="report" heading="6. Report">
-        <p>
-          The <i>Report</i> page draws the PRISMA 2020 flow diagram from
-          your counts and writes a methods summary of the procedures your
-          review used, with citations. It exports the diagram, the screening
-          log, the included studies as BibTeX and a full backup of the
-          review.
-        </p>
-      </LegalSection>
-
-      <LegalSection heading="Connecting other tools">
-        <ul className="list-disc space-y-2 pl-5">
-          <li>
-            <Link href="/guide/zotero" className={link}>
-              Connecting Zotero
-            </Link>
-            : import collections, read PDFs and notes, and send decisions back
-            to a group library.
-          </li>
-          <li>
-            <Link href="/guide/openproject" className={link}>
-              Connecting OpenProject
-            </Link>
-            : link a review to a work package and keep its progress up to date.
-          </li>
-        </ul>
-      </LegalSection>
-    </LegalPage>
+            <section id="tools" className="scroll-mt-6 pt-4">
+              <h2 className="mb-3 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                Connecting other tools
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(
+                  [
+                    {
+                      href: "/guide/zotero",
+                      icon: "zotero",
+                      title: "Connecting Zotero",
+                      body: "Import collections, read PDFs and notes, and send decisions back to a group library.",
+                    },
+                    {
+                      href: "/guide/openproject",
+                      icon: "openproject",
+                      title: "Connecting OpenProject",
+                      body: "Link a review to a work package and keep its progress up to date.",
+                    },
+                  ] as const
+                ).map((t) => (
+                  <Link
+                    key={t.href}
+                    href={t.href}
+                    className="group flex gap-4 rounded-xl border border-zinc-200 bg-white p-5 transition-colors hover:border-teal-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-800"
+                  >
+                    <div className="shrink-0 [&>span]:mb-0">
+                      <FeatureIcon name={t.icon} />
+                    </div>
+                    <div>
+                      <h3 className="font-serif font-semibold text-zinc-900 dark:text-zinc-50">
+                        {t.title}
+                      </h3>
+                      <p className="mt-1 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                        {t.body}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

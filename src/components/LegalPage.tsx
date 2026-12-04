@@ -50,16 +50,13 @@ export default function LegalPage({
 
 export function LegalSection({
   heading,
-  id,
   children,
 }: {
   heading: string;
-  /** Anchor for in-page links, e.g. the Guide's step list. */
-  id?: string;
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-6">
+    <section>
       <h2 className="mb-2 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
         {heading}
       </h2>

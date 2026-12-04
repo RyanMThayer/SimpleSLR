@@ -4,9 +4,6 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import { REFERENCE_GROUPS, formatReference } from "@/lib/references";
 
-// Year of the current release, for the APA software citation.
-const CITE_YEAR = 2026;
-
 export const metadata: Metadata = {
   title: "References · SimpleSLR",
   description:
@@ -110,26 +107,9 @@ export default async function ReferencesPage({
         </div>
 
         <section
-          id="cite"
+          id="about"
           className="mt-12 scroll-mt-6 border-t border-zinc-200 pt-8 dark:border-zinc-800"
         >
-          <h2 className="mb-3 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-            How to cite SimpleSLR
-          </h2>
-          <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-            Citing the tool is optional. Software used only to manage a
-            review, like a spreadsheet, usually needs no citation. If your
-            methods section describes SimpleSLR, a citation is welcome:
-          </p>
-          <p className="mt-3 border-l-2 border-zinc-200 pl-4 text-sm leading-6 text-zinc-800 dark:border-zinc-800 dark:text-zinc-200">
-            Thayer, R. ({CITE_YEAR}). <i>SimpleSLR</i> [Computer software].{" "}
-            <a className="underline underline-offset-2" href="https://simpleslr.de">
-              https://simpleslr.de
-            </a>
-          </p>
-        </section>
-
-        <section id="about" className="mt-10 scroll-mt-6">
           <h2 className="mb-3 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
             About
           </h2>

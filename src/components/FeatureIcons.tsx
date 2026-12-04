@@ -17,9 +17,28 @@ export type FeatureIconName =
   | "concepts"
   | "ai"
   | "zotero"
-  | "privacy";
+  | "privacy"
+  | "setup"
+  | "search";
 
 const ICONS: Record<Exclude<FeatureIconName, BrandName>, ReactNode> = {
+  // Three setting sliders: the choices made when a review starts.
+  setup: (
+    <>
+      <path d="M4 6h16M4 12h16M4 18h16" className="opacity-60" />
+      <circle cx="9" cy="6" r="2.2" fill="currentColor" fillOpacity={0.25} />
+      <circle cx="15.5" cy="12" r="2.2" fill="currentColor" fillOpacity={0.25} />
+      <circle cx="7" cy="18" r="2.2" fill="currentColor" fillOpacity={0.25} />
+    </>
+  ),
+  // A magnifier over a boolean string's grouped terms.
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5" />
+      <path d="M7.5 9h6M7.5 12h4" className="opacity-60" />
+    </>
+  ),
   // A PRISMA style flow: identification box narrowing to included.
   prisma: (
     <>
