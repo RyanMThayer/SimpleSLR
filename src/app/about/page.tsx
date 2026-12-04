@@ -30,23 +30,17 @@ export default function AboutPage() {
         </p>
       </LegalSection>
 
-      <section aria-labelledby="developer-heading">
-        <h2
-          id="developer-heading"
-          className="mb-3 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50"
-        >
-          Developer
-        </h2>
-        <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex flex-col items-start gap-5 border-b border-zinc-200 p-6 sm:flex-row sm:items-center dark:border-zinc-800">
-            <Image
-              src="/about/ryan-thayer.jpg"
-              alt="Portrait of Ryan Thayer"
-              width={112}
-              height={112}
-              className="h-28 w-28 shrink-0 rounded-full object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
-            />
-            <p className="font-serif text-lg leading-7 text-zinc-900 dark:text-zinc-50">
+      <LegalSection heading="Developer">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-7">
+          <Image
+            src="/about/ryan-thayer.jpg"
+            alt="Ryan Thayer"
+            width={144}
+            height={180}
+            className="h-[180px] w-36 shrink-0 rounded-sm object-cover"
+          />
+          <div className="flex max-w-prose flex-col gap-3">
+            <p>
               Developed by{" "}
               <a
                 href="https://www.linkedin.com/in/rythayer"
@@ -58,8 +52,6 @@ export default function AboutPage() {
               </a>
               , M.Sc. eGovernment student at the University of Koblenz.
             </p>
-          </div>
-          <div className="flex flex-col gap-3 border-l-2 border-teal-700 p-6 text-sm leading-7 text-zinc-700 dark:border-teal-400 dark:text-zinc-300">
             <p>
               I developed this platform as an internal tool to help myself
               complete systematic literature reviews in teams alongside my
@@ -78,16 +70,14 @@ export default function AboutPage() {
               helps out your team, and I would appreciate your feedback and
               ideas.
             </p>
-            <p className="mt-1">
+            <p>
               Best regards,
               <br />
-              <span className="font-serif text-base text-zinc-900 dark:text-zinc-100">
-                Ryan
-              </span>
+              Ryan
             </p>
           </div>
         </div>
-      </section>
+      </LegalSection>
 
       <LegalSection heading="Contact">
         <p>
