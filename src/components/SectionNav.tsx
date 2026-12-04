@@ -26,7 +26,7 @@ export default function SectionNav({
           <li key={s.id} className="shrink-0">
             <a
               href={`#${s.id}`}
-              className="flex items-center gap-2.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:border-teal-300 hover:text-zinc-900 lg:rounded-md lg:border-transparent lg:bg-transparent lg:px-2 lg:hover:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 lg:dark:border-transparent lg:dark:bg-transparent lg:dark:hover:bg-zinc-900"
+              className="flex items-center gap-2.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:border-teal-300 hover:text-zinc-900 lg:whitespace-normal lg:rounded-md lg:border-transparent lg:bg-transparent lg:px-2 lg:hover:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 lg:dark:border-transparent lg:dark:bg-transparent lg:dark:hover:bg-zinc-900"
             >
               {numbered && (
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-teal-700 text-[11px] font-semibold tabular-nums text-teal-700 dark:border-teal-400 dark:text-teal-400">
