@@ -346,7 +346,7 @@ export default function ProjectHome({
         canEdit={members.find((m) => m.user_id === userId)?.role === "owner"}
       />
 
-      <ScheduleCard projectId={project.id} userId={userId} members={members} />
+      <ScheduleCard project={project} userId={userId} members={members} />
 
       <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
         The review

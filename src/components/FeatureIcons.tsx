@@ -19,7 +19,8 @@ export type FeatureIconName =
   | "zotero"
   | "privacy"
   | "setup"
-  | "search";
+  | "search"
+  | "calendar";
 
 const ICONS: Record<Exclude<FeatureIconName, BrandName>, ReactNode> = {
   // Three setting sliders: the choices made when a review starts.
@@ -82,6 +83,14 @@ const ICONS: Record<Exclude<FeatureIconName, BrandName>, ReactNode> = {
       <path d="M17.5 3v3M16 4.5h3" />
       <rect x="4" y="14" width="16" height="7" rx="3.5" />
       <circle cx="16.5" cy="17.5" r="2" fill="currentColor" />
+    </>
+  ),
+  // A calendar page with one marked day.
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+      <rect x="13" y="13" width="4" height="4" rx="0.8" fill="currentColor" fillOpacity={0.25} />
     </>
   ),
   // A shelf of library books with a sync arrow.

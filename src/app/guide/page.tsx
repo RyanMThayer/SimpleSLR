@@ -86,7 +86,7 @@ const STEPS: Step[] = [
       "Concept groups are joined with AND, terms inside a group with OR.",
       "The string is translated into each database's query syntax.",
       "Record the raw hit count and the string as run, per database.",
-      "Import each database's export as RIS, BibTeX, CSV or TSV, or import a Zotero collection.",
+      "Import each database's export as RIS, BibTeX, CSV or TSV, or import a Zotero collection or Mendeley folder.",
       "Duplicates are marked on import: same DOI, or same title with a shared author or the same year. Near matches can be reviewed under Records › Duplicates.",
       "Missing abstracts can be filled from OpenAlex, Semantic Scholar and Crossref, and open access PDFs fetched, from the Records page.",
     ],
@@ -230,7 +230,7 @@ export default function GuidePage() {
                   href="#tools"
                   className="block rounded-md px-2 py-1.5 text-sm text-zinc-500 hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
                 >
-                  Zotero and OpenProject
+                  Connecting other tools
                 </a>
               </li>
             </ol>
@@ -305,6 +305,18 @@ export default function GuidePage() {
                       icon: "zotero",
                       title: "Connecting Zotero",
                       body: "Import collections, read PDFs and notes, and send decisions back to a group library.",
+                    },
+                    {
+                      href: "/guide/mendeley",
+                      icon: "zotero",
+                      title: "Connecting Mendeley",
+                      body: "The same as Zotero for Mendeley users: folders, PDFs, notes and decisions in a private group.",
+                    },
+                    {
+                      href: "/guide/calendar",
+                      icon: "calendar",
+                      title: "Deadlines in your calendar",
+                      body: "Subscribe once to see your stage deadlines in Outlook, Google or Apple Calendar.",
                     },
                     {
                       href: "/guide/openproject",

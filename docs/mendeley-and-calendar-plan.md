@@ -1,6 +1,6 @@
 # Plan: Mendeley integration and calendar feed
 
-Status: plan only, nothing built yet. Written 2026-12-04.
+Status: built in PR 44 (2026-12-04), as one release. Ryan chose simple stage due dates so the feed works without OpenProject, and the full Mendeley scope at once.
 
 Two features, built separately:
 
@@ -45,26 +45,24 @@ The same scope as Zotero, so the two feel identical:
 
 ### Build outline
 
-- `src/lib/refsync/` holds the provider-neutral parts that are now in `zotero/map.ts` and `zotero/sync.ts`: stage folders, managed tags, note content, state hash, and the import into `importRefs`. Zotero moves onto it unchanged, and its existing tests must still pass.
+- As built, the provider-neutral parts (stage folder names, managed tags, note content, state hash) stay in `zotero/map.ts` and the Mendeley code imports them, so Zotero itself is unchanged. Both use `importRefs`.
 - `src/lib/mendeley/{api,map,sync}.ts` is the Mendeley adapter, with tests like `zotero/map.test.ts`.
 - `src/app/api/mendeley/route.ts` takes the same actions as the Zotero route. `src/app/api/mendeley/callback/route.ts` finishes OAuth: it checks a signed `state` (project + user + expiry), swaps the code for tokens and saves the encrypted refresh token.
-- UI: `MendeleyCard` is a copy of `ZoteroCard`, and `MendeleyAutoSync` is a copy of `ZoteroAutoSync`. A review links to Zotero **or** Mendeley, never both, so settings shows one card with a choice of manager until one is connected.
-- Migration `0039_mendeley.sql` mirrors 0032 + 0033: `mendeley_links`, `mendeley_items`, `mendeley_watches` and `mendeley_secrets` (RLS on, no policies), plus SECURITY DEFINER functions revoked from `anon`.
+- UI: `MendeleyCard` follows `ZoteroCard`, and `MendeleyAutoSync` follows `ZoteroAutoSync`. A review links to Zotero **or** Mendeley, never both: each connect refuses while the other is linked. Import (Discovery) offers "From Mendeley", and the record panel shows Mendeley tags and notes.
+- Migration `0040_mendeley.sql` mirrors 0032 + 0033: `mendeley_links`, `mendeley_items`, `mendeley_watches` and `mendeley_secrets` (RLS on, no policies), plus SECURITY DEFINER functions revoked from `anon`.
 - A Guide page at `/guide/mendeley`, written like the Zotero guide but shorter, since setup is a single click.
 
 ### Setup for Ryan (one time, about 5 minutes)
 
 1. Register an app at dev.mendeley.com > My Applications, with redirect URL `https://simpleslr.de/api/mendeley/callback`.
 2. Add `MENDELEY_CLIENT_ID` and `MENDELEY_CLIENT_SECRET` in Vercel.
-3. Run `0039_mendeley.sql` in the SQL Editor.
+3. Run `0039_schedule_calendar.sql` and `0040_mendeley.sql` in the SQL Editor.
 
 An app has one redirect URL, so connecting works only on simpleslr.de. It won't work on preview deployments or simple-slr.vercel.app.
 
 ### Phases
 
-0. **Spike (half a day):** register the app and check against a test account that folder add/remove, private-group documents, file download, note annotations and refresh-token rotation behave as documented. Anything that fails is cut from scope before building.
-1. Connect, import from a folder, and send included studies.
-2. Background read (tags, notes, PDFs, watched folders), and full send (tags, subfolders, note).
+Shipped as one release. Instead of a separate test, the first real connection is the test: anything Mendeley refuses for a library (notes, folders, PDF upload) is recorded in `mendeley_links.capabilities` and skipped from then on, with no error shown. Endpoints and media types follow Mendeley's own JavaScript SDK (`@mendeley/api` 10.1).
 
 ---
 
@@ -93,7 +91,7 @@ Today, OpenProject dates refresh only when a teammate opens the review. When the
 
 ### Build outline
 
-- Migration `0040_calendar_feed.sql`: table `calendar_feeds (user_id pk → profiles on delete cascade, token_hash text unique, token_ciphertext text, created_at, last_fetched_at)`. RLS is on with no policies. Two SECURITY DEFINER functions, revoked from `anon`, handle it: `calendar_feed_get_or_create()` for the signed-in user, and `calendar_feed_reset()`.
+- Migration `0039_schedule_calendar.sql`: table `stage_deadlines` (one optional due date and assignee per stage plus the overall deadline; members read, owners write) and table `calendar_feeds (user_id pk → profiles on delete cascade, token_hash unique, token_ciphertext, created_at, last_fetched_at)`, where users can only read and change their own row. `/api/calendar-link` creates, shows and resets the link.
 - The token is 32 random bytes (base64url). Lookup goes by SHA-256 hash. The encrypted copy exists only so **Copy link** can show the same link again. **Reset** replaces it, and the old link stops working right away.
 - Route `GET /api/calendar/[token]` (`.ics`, `text/calendar`) uses the admin client to find the user and read their current memberships at request time, so a removed teammate stops getting events right away. An unknown token gets a plain 404. The response sends `Cache-Control: private, max-age=900`.
 - A small pure `src/lib/ics.ts` builds the iCalendar text (RFC 5545 line folding and escaping), with tests. No new dependency.
@@ -106,7 +104,9 @@ Today, OpenProject dates refresh only when a teammate opens the review. When the
 - **Calendar feed:** the link is a secret, like a password. It's long and random, stored only as a hash plus an encrypted copy, and can be reset in one click. The feed has the minimum data listed above. When users subscribe in Google or Outlook, those companies' servers fetch the feed. The privacy page says this, and that it's the user's choice. The feed route runs in `dub1` like the rest of the API (`vercel.json`). The token appears in the request path, so Vercel's short-lived request logs contain it. That's acceptable at Hobby log retention, and the privacy page notes it.
 - Account deletion cascades to `calendar_feeds` and to the Mendeley rows.
 
-## Decisions for Ryan
+## Decisions
 
-1. **Deadlines without OpenProject.** Today SimpleSLR has deadlines only for reviews linked to OpenProject, so most teams would get an empty feed. Recommended: add a simple due date and assignee per stage in Project settings (reusing the Schedule card layout). For linked reviews, OpenProject's dates override these and the fields are read-only. The other option is a feed for OpenProject-linked reviews only.
-2. **Mendeley scope for the first release.** Recommended: phases 1 and 2 together, so Mendeley matches Zotero on day one. The other option is to ship phase 1 first and add phase 2 later.
+Decided 2026-12-04:
+
+1. **Deadlines without OpenProject:** add simple stage due dates (Project settings > Team > Schedule). OpenProject-linked reviews keep OpenProject's dates.
+2. **Mendeley:** one full release.
