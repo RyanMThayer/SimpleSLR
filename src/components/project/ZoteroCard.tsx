@@ -319,7 +319,7 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
           <p>
             Connected to{" "}
             <a
-              href={libraryUrl(link.library_type, link.library_id)}
+              href={libraryUrl(link.library_type, link.library_id, null, link.library_name)}
               target="_blank"
               rel="noreferrer"
               className="font-medium text-teal-700 underline underline-offset-2 dark:text-teal-400"
@@ -359,9 +359,7 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
               From Zotero (automatic)
             </p>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Every few minutes while someone has the review open, SimpleSLR imports new items from the collections
-              below, reads tags and notes, and copies Zotero PDFs of studies that passed title and abstract screening
-              into the reading room.
+              New items, tags, notes and PDFs come in on their own every few minutes.
             </p>
             {watches.length === 0 ? (
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -392,15 +390,21 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
 
           <div className="mt-3 flex flex-col gap-1">
             <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              To Zotero (when you click Send)
+              To Zotero
             </p>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Fills the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; collection (Passed title and abstract, Included,
-              Excluded at title and abstract, Excluded at full text), creates items for studies that passed title and
-              abstract but are not in Zotero yet (for example from snowballing), tags each linked item with its decision, exclusion reason and concept codes
-              (tags starting &ldquo;SLR&rdquo;), attaches the PDFs you found when Zotero has none, and adds a note with your codes and excerpts. Your own tags and notes
-              are never changed.
+              Send to Zotero sorts your studies into the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; collection with your
+              decisions and PDFs. Your own tags and notes stay as they are.
             </p>
+            <details className="text-xs text-zinc-500 dark:text-zinc-400">
+              <summary className="cursor-pointer select-none">Details</summary>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                <li>Subcollections: {Object.values(STAGE_COLLECTIONS).join(", ")}.</li>
+                <li>Studies that passed title and abstract but are not in Zotero yet (for example from snowballing) are added.</li>
+                <li>Tags starting &ldquo;SLR&rdquo; hold the decision, exclusion reason and concept codes.</li>
+                <li>Your PDFs are attached when Zotero has none, and a note holds your codes and excerpts.</li>
+              </ul>
+            </details>
           </div>
 
           <div className="mt-2 flex flex-wrap gap-2">
@@ -412,7 +416,12 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
             </button>
             {(link.parent_collection_key || link.included_collection_key) && (
               <a
-                href={libraryUrl(link.library_type, link.library_id, link.parent_collection_key ?? link.included_collection_key)}
+                href={libraryUrl(
+                  link.library_type,
+                  link.library_id,
+                  link.parent_collection_key ?? link.included_collection_key,
+                  link.library_name
+                )}
                 target="_blank"
                 rel="noreferrer"
                 className={secondary}

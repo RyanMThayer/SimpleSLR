@@ -7,6 +7,7 @@ import {
   htmlToText,
   isManagedTag,
   itemToRef,
+  libraryUrl,
   managedTags,
   mergeCollections,
   mergeTags,
@@ -201,5 +202,20 @@ describe("children", () => {
 
   it("turns note HTML into text without keeping markup", () => {
     expect(htmlToText('<ul><li>a</li><li>b</li></ul><script>x</script>&lt;i&gt;')).toBe("• a\n• b\nx<i>");
+  });
+});
+
+describe("libraryUrl", () => {
+  it("opens a group collection at its zotero.org address", () => {
+    expect(libraryUrl("group", "6771391", "E5FM5MHG", "RL AI in EA")).toBe(
+      "https://www.zotero.org/groups/6771391/rl_ai_in_ea/collections/E5FM5MHG/collection"
+    );
+    expect(libraryUrl("group", "6771391", null, "RL AI in EA")).toBe(
+      "https://www.zotero.org/groups/6771391/rl_ai_in_ea/library"
+    );
+  });
+
+  it("opens a personal library collection", () => {
+    expect(libraryUrl("user", "1", "ABC")).toBe("https://www.zotero.org/mylibrary/collections/ABC");
   });
 });

@@ -391,9 +391,32 @@ export function libraryPrefix(type: "user" | "group", id: string): string {
   return `${type === "group" ? "groups" : "users"}/${encodeURIComponent(id)}`;
 }
 
-/** The library's page on zotero.org, for links. */
-export function libraryUrl(type: "user" | "group", id: string, collectionKey?: string | null): string {
-  const base =
-    type === "group" ? `https://www.zotero.org/groups/${id}/items` : "https://www.zotero.org/mylibrary";
-  return collectionKey ? `${base}/collection/${collectionKey}` : base;
+/** The URL slug zotero.org gives a group: "RL AI in EA" becomes "rl_ai_in_ea". */
+export function groupSlug(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9 ._-]/g, "")
+    .replace(/\s+/g, "_");
+}
+
+/** The library's page on zotero.org, for links. Group links need the group name for their slug. */
+export function libraryUrl(
+  type: "user" | "group",
+  id: string,
+  collectionKey?: string | null,
+  groupName?: string | null
+): string {
+  if (type === "user") {
+    return collectionKey
+      ? `https://www.zotero.org/mylibrary/collections/${collectionKey}`
+      : "https://www.zotero.org/mylibrary";
+  }
+  const slug = groupName ? groupSlug(groupName) : "";
+  if (!slug) {
+    const base = `https://www.zotero.org/groups/${id}/items`;
+    return collectionKey ? `${base}/collection/${collectionKey}` : base;
+  }
+  const base = `https://www.zotero.org/groups/${id}/${slug}`;
+  return collectionKey ? `${base}/collections/${collectionKey}/collection` : `${base}/library`;
 }
