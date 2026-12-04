@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; match: (path: string) => boolean }[] =
   { href: "/#features", label: "Features", match: () => false },
   { href: "/guide", label: "Guide", match: (p: string) => p.startsWith("/guide") },
   { href: "/references", label: "Methods", match: (p: string) => p.startsWith("/references") },
+  { href: "/about", label: "About", match: (p: string) => p.startsWith("/about") },
 ];
 
 export default function SiteHeader() {

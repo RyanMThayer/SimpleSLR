@@ -105,27 +105,6 @@ export default async function ReferencesPage({
             </section>
           ))}
         </div>
-
-        <section
-          id="about"
-          className="mt-12 scroll-mt-6 border-t border-zinc-200 pt-8 dark:border-zinc-800"
-        >
-          <h2 className="mb-3 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-            About
-          </h2>
-          <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-            SimpleSLR is developed by{" "}
-            <a
-              className="underline underline-offset-2"
-              href="https://www.linkedin.com/in/rythayer"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Ryan Thayer
-            </a>
-            , M.Sc. eGovernment student at the University of Koblenz.
-          </p>
-        </section>
       </main>
       <SiteFooter />
     </div>
