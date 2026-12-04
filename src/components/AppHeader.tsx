@@ -36,6 +36,12 @@ export default function AppHeader({
       <div className="flex shrink-0 items-center gap-4">
         {projectId && <OpenProjectAutoSync projectId={projectId} />}
         {projectId && <ZoteroAutoSync projectId={projectId} />}
+        <Link
+          href="/guide"
+          className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+        >
+          Guide
+        </Link>
         <ThemeMenu email={email} />
       </div>
     </header>

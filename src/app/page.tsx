@@ -1,5 +1,6 @@
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
 import FeatureIcon, { type FeatureIconName } from "@/components/FeatureIcons";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
@@ -44,14 +45,14 @@ const FEATURES: {
     icon: "openproject",
     title: "Integrates with OpenProject",
     body: "Link a review to a work package in OpenProject in three steps. Dates and assignees come from OpenProject, and SimpleSLR keeps the stage progress up to date there.",
-    href: "/help/openproject",
+    href: "/guide/openproject",
     cta: "See the setup guide",
   },
   {
     icon: "zotero",
     title: "Works with Zotero",
     body: "Import Zotero collections and keep them in sync, read the PDFs, tags and notes your team already has in Zotero, and send decisions, codes and included studies back to a shared group library, ready to cite while you write.",
-    href: "/help/zotero",
+    href: "/guide/zotero",
     cta: "See the setup guide",
   },
   {
@@ -91,21 +92,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
-        <span className="font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-          SimpleSLR
-        </span>
-        {configured && (
-          <nav>
-            <Link
-              href="/login"
-              className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            >
-              Sign in
-            </Link>
-          </nav>
-        )}
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-6">
         <section className="mx-auto max-w-3xl pt-14 pb-16 text-center sm:pt-20">
@@ -169,7 +156,7 @@ export default function Home() {
           </ol>
         </section>
 
-        <section id="features" className="py-16">
+        <section id="features" className="scroll-mt-24 py-16">
           <h2 className="mb-8 text-center font-serif text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
             What SimpleSLR covers
           </h2>

@@ -269,7 +269,7 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
         Import records from Zotero collections and keep them in sync, get Zotero PDFs, tags and notes in the
         review, and send decisions, codes and the included studies back to Zotero. Use a group library so the
         whole team shares it.{" "}
-        <Link href={`/help/zotero?from=${projectId}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
+        <Link href={`/guide/zotero?from=${projectId}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
           3-step setup guide
         </Link>
       </p>
