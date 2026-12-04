@@ -279,3 +279,69 @@ export function formatReference(r: Reference): string {
   const doi = r.doi ? ` doi:${r.doi}` : "";
   return `${r.authors} (${r.year}). ${r.title}. ${r.venue}.${doi}`;
 }
+
+/**
+ * One author as APA 7 writes it: "Page MJ" becomes "Page, M. J.",
+ * "Metzendorf M-I" becomes "Metzendorf, M.-I.", "vom Brocke J" keeps
+ * its particle.
+ */
+function apaAuthor(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length < 2) return name.trim();
+  const initials = parts.pop() as string;
+  const surname = parts.join(" ");
+  const formatted = initials
+    .split("-")
+    .map((chunk) => chunk.split("").map((c) => `${c}.`).join(" "))
+    .join("-");
+  return `${surname}, ${formatted}`;
+}
+
+/** The author list in APA 7 form, with "&" before the last name. */
+export function apaAuthors(authors: string): string {
+  const names = authors.split(/,\s*/).filter(Boolean);
+  const etAl = names[names.length - 1] === "et al.";
+  const people = (etAl ? names.slice(0, -1) : names).map(apaAuthor);
+  if (etAl) return `${people.join(", ")}, et al.`;
+  if (people.length === 1) return people[0];
+  if (people.length === 2) return `${people[0]}, & ${people[1]}`;
+  return `${people.slice(0, -1).join(", ")}, & ${people[people.length - 1]}`;
+}
+
+export type ApaParts = {
+  authors: string;
+  year: number;
+  title: string;
+  /** Journal articles: the journal and volume are set in italics. */
+  journal?: { name: string; volume: string; issue?: string; pages?: string };
+  /** Everything else (reports, proceedings, chapters): the venue as written. */
+  venue?: string;
+  /** https://doi.org/... when there is a DOI, else the URL. */
+  link?: string;
+};
+
+/** A reference split into the pieces of an APA 7 entry. */
+export function apaParts(r: Reference): ApaParts {
+  const m = r.venue.match(/^([^:]+?) (\d+)(?:\(([^)]+)\))?(?::(.+))?$/);
+  const isJournal = Boolean(m) && !/^(In:|Proceedings)/.test(r.venue);
+  return {
+    authors: apaAuthors(r.authors),
+    year: r.year,
+    title: r.title,
+    journal:
+      isJournal && m
+        ? { name: m[1], volume: m[2], issue: m[3], pages: m[4] }
+        : undefined,
+    venue: isJournal ? undefined : r.venue,
+    link: r.doi ? `https://doi.org/${r.doi}` : r.url,
+  };
+}
+
+/** The APA 7 entry as plain text, for copying. */
+export function formatApa(r: Reference): string {
+  const p = apaParts(r);
+  const where = p.journal
+    ? `${p.journal.name}, ${p.journal.volume}${p.journal.issue ? `(${p.journal.issue})` : ""}${p.journal.pages ? `, ${p.journal.pages}` : ""}.`
+    : `${p.venue}.`;
+  return `${p.authors} (${p.year}). ${p.title}. ${where}${p.link ? ` ${p.link}` : ""}`;
+}

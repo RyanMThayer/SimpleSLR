@@ -9,6 +9,10 @@ import { requiredFor, settledOutcome, outcomeOf } from "@/lib/outcomes";
 import PrescreenPanel from "@/components/project/PrescreenPanel";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
 import HighlightingCard from "@/components/project/HighlightingCard";
+import InclusionCriteriaEditor from "@/components/project/protocol/InclusionCriteriaEditor";
+import ExclusionReasonsEditor from "@/components/project/protocol/ExclusionReasonsEditor";
+import { useProtocolRefresh } from "@/lib/protocolSync";
+import { reasonKeyMap } from "@/lib/reasonKeys";
 import { cleanQuote } from "@/lib/concepts";
 import {
   fulltextPathFor,
@@ -26,33 +30,6 @@ import type {
 } from "@/lib/types";
 
 const QUEUE_PAGE = 500;
-
-/**
- * Effective hotkey per exclusion reason: a stored custom key wins;
- * reasons without one pick up the free digits 1-9 in list order.
- */
-function reasonKeyMap(reasons: ExclusionReason[]): Map<string, string> {
-  const claimed = new Set(
-    reasons.map((r) => r.hotkey || "").filter(Boolean)
-  );
-  const map = new Map<string, string>();
-  let d = 1;
-  for (const r of reasons) {
-    if (r.hotkey) {
-      map.set(r.id, r.hotkey);
-      continue;
-    }
-    while (d <= 9 && claimed.has(String(d))) d++;
-    if (d <= 9) {
-      map.set(r.id, String(d));
-      claimed.add(String(d));
-      d++;
-    } else {
-      map.set(r.id, "");
-    }
-  }
-  return map;
-}
 
 /** Undecided records in the unassigned pool, counted without paging limits. */
 async function remainingPoolCount(projectId: string, decided: Set<string>) {
@@ -154,12 +131,6 @@ function Highlighted({
     </>
   );
 }
-
-type EditConfirm = {
-  reasonId: string;
-  newLabel: string;
-  affected: number;
-};
 
 export default function ScreenClient({
   project,
@@ -306,21 +277,21 @@ export default function ScreenClient({
   }, [project.id, userId]);
   // Criteria panel
   const [criteriaOpen, setCriteriaOpen] = useState(true);
-  const [criteriaEditing, setCriteriaEditing] = useState(false);
-  const [incText, setIncText] = useState(project.inclusion_criteria ?? "");
-  const [savingCriteria, setSavingCriteria] = useState(false);
 
   // Reason management
   const [manageOpen, setManageOpen] = useState(false);
-  const [newReason, setNewReason] = useState("");
-  const [newReasonKey, setNewReasonKey] = useState("");
-  const [editingReasonId, setEditingReasonId] = useState<string | null>(null);
-  const [editingLabel, setEditingLabel] = useState("");
-  const [editingReasonKey, setEditingReasonKey] = useState("");
-  const [editConfirm, setEditConfirm] = useState<EditConfirm | null>(null);
-  // After any criteria change: the count of AI-prescreened records
-  // whose removal now rests on outdated criteria, offered for restore.
-  const [aiRevert, setAiRevert] = useState<number | null>(null);
+
+  // Exclusion reasons alone, after the reasons editor (here or in
+  // Settings) changed them.
+  const loadReasons = useCallback(async () => {
+    const { data } = await createClient()
+      .from("exclusion_reasons")
+      .select("*")
+      .eq("project_id", project.id)
+      .order("position");
+    if (data) setReasons(data as ExclusionReason[]);
+  }, [project.id]);
+  useProtocolRefresh(project.id, ["reasons"], loadReasons);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -1170,7 +1141,9 @@ export default function ScreenClient({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement;
       if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
-      if (editConfirm || incDelete || incEditConfirm || aiRevert !== null) return; // a dialog is open
+      if (incDelete || incEditConfirm) return; // a dialog is open
+      // The shared criteria editors open their own dialogs.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
 
       const k = e.key.toLowerCase();
       if (e.key === "ArrowRight") {
@@ -1203,65 +1176,7 @@ export default function ScreenClient({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [reasons, incCodes, decide, undo, goNext, goPrev, markNoAccess, editConfirm, incDelete, incEditConfirm, aiRevert, stage]);
-
-  // ----- criteria editing -----
-
-  async function saveCriteria() {
-    setSavingCriteria(true);
-    const supabase = createClient();
-    const { error: upErr } = await supabase
-      .from("projects")
-      .update({
-        inclusion_criteria: incText.trim() || null,
-      })
-      .eq("id", project.id);
-    setSavingCriteria(false);
-    if (upErr) {
-      setError(upErr.message);
-      return;
-    }
-    setCriteriaEditing(false);
-    offerAiRevert();
-  }
-
-  // ----- reason management -----
-
-  async function reasonImpact(reasonId: string): Promise<number> {
-    const supabase = createClient();
-    const { count } = await supabase
-      .from("screening_decisions")
-      .select("id", { count: "exact", head: true })
-      .eq("reason_id", reasonId);
-    return count ?? 0;
-  }
-
-  // Editing criteria invalidates the AI prescreen's stored votes (the
-  // criteria hash no longer matches, so a rerun re-judges), but the
-  // records it already removed STAY removed until someone restores
-  // them. So after any criteria change, offer that restore explicitly,
-  // mirroring the keep-or-requeue question human decisions get.
-  async function offerAiRevert() {
-    const supabase = createClient();
-    const { count } = await supabase
-      .from("records")
-      .select("id", { count: "exact", head: true })
-      .eq("project_id", project.id)
-      .eq("status", "prescreen_excluded");
-    if ((count ?? 0) > 0) setAiRevert(count ?? 0);
-  }
-
-  async function aiRevertRestore() {
-    const supabase = createClient();
-    const { error: upErr } = await supabase
-      .from("records")
-      .update({ status: "active" })
-      .eq("project_id", project.id)
-      .eq("status", "prescreen_excluded");
-    if (upErr) setError(upErr.message);
-    setAiRevert(null);
-    load();
-  }
+  }, [reasons, incCodes, decide, undo, goNext, goPrev, markNoAccess, incDelete, incEditConfirm, stage]);
 
   // ----- inclusion code management -----
 
@@ -1271,16 +1186,6 @@ export default function ScreenClient({
     if (["i", "e", "n", "u", "m"].includes(k)) return null;
     if (incCodes.some((c) => c.hotkey === k && c.id !== ignoreId)) return null;
     if (reasons.some((r) => r.hotkey === k)) return null;
-    return k;
-  }
-
-  /** A reason hotkey may be any free digit or letter. */
-  function validReasonKey(raw: string, ignoreId: string | null): string | null {
-    const k = raw.trim().toLowerCase();
-    if (!/^[a-z0-9]$/.test(k)) return null;
-    if (["i", "e", "n", "u", "m"].includes(k)) return null;
-    if (incCodes.some((c) => c.hotkey === k)) return null;
-    if (reasons.some((r) => r.hotkey === k && r.id !== ignoreId)) return null;
     return k;
   }
 
@@ -1455,132 +1360,6 @@ export default function ScreenClient({
     load();
   }
 
-  async function addReason(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newReason.trim()) return;
-    const supabase = createClient();
-    const base = {
-      project_id: project.id,
-      label: newReason.trim(),
-      position: (reasons[reasons.length - 1]?.position ?? 0) + 1,
-    };
-    const hotkey = validReasonKey(newReasonKey, null) ?? "";
-    // Retry without the column for projects that predate migration 0014.
-    let res = await supabase
-      .from("exclusion_reasons")
-      .insert({ ...base, hotkey })
-      .select("*")
-      .single();
-    if (res.error && res.error.message.includes("hotkey")) {
-      res = await supabase
-        .from("exclusion_reasons")
-        .insert(base)
-        .select("*")
-        .single();
-    }
-    if (res.error) {
-      setError(res.error.message);
-      return;
-    }
-    setReasons([...reasons, res.data as ExclusionReason]);
-    setNewReason("");
-    setNewReasonKey("");
-  }
-
-  async function deleteReason(r: ExclusionReason) {
-    const affected = await reasonImpact(r.id);
-    const ok = window.confirm(
-      affected > 0
-        ? `Delete "${r.label}"? ${affected} decision(s) across the team used this reason; those records return to the screening queue. This cannot be undone.`
-        : `Delete "${r.label}"? No records currently use it.`
-    );
-    if (!ok) return;
-    const supabase = createClient();
-    const { error: rpcErr } = await supabase.rpc("delete_reason_and_reset", {
-      p_reason: r.id,
-    });
-    if (rpcErr) {
-      setError(
-        rpcErr.message.includes("Could not find the function")
-          ? "This action needs migration 0003_screening.sql; run it in the Supabase SQL Editor first."
-          : rpcErr.message
-      );
-      return;
-    }
-    load();
-    offerAiRevert();
-  }
-
-  async function requestEditSave(r: ExclusionReason) {
-    const newLabel = editingLabel.trim();
-    if (!newLabel) return;
-    // Hotkey changes are cosmetic and save directly, whatever happens
-    // with the label.
-    const newKey = validReasonKey(editingReasonKey, r.id) ?? (r.hotkey || "");
-    if (newKey !== (r.hotkey || "")) {
-      const supabase = createClient();
-      const { error: kErr } = await supabase
-        .from("exclusion_reasons")
-        .update({ hotkey: newKey })
-        .eq("id", r.id);
-      if (kErr) {
-        setError(
-          kErr.message.includes("hotkey")
-            ? "Custom reason hotkeys need migration 0014_reason_hotkeys.sql; run it in the Supabase SQL Editor first."
-            : kErr.message
-        );
-        return;
-      }
-      setReasons((rs) =>
-        rs.map((x) => (x.id === r.id ? { ...x, hotkey: newKey } : x))
-      );
-    }
-    if (newLabel === r.label) {
-      setEditingReasonId(null);
-      return;
-    }
-    const affected = await reasonImpact(r.id);
-    if (affected === 0) {
-      const supabase = createClient();
-      const { error: upErr } = await supabase
-        .from("exclusion_reasons")
-        .update({ label: newLabel })
-        .eq("id", r.id);
-      if (upErr) {
-        setError(upErr.message);
-        return;
-      }
-      setEditingReasonId(null);
-      load();
-      offerAiRevert();
-      return;
-    }
-    setEditConfirm({ reasonId: r.id, newLabel, affected });
-  }
-
-  async function confirmEdit(reset: boolean) {
-    if (!editConfirm) return;
-    const supabase = createClient();
-    const { error: rpcErr } = await supabase.rpc("update_reason", {
-      p_reason: editConfirm.reasonId,
-      p_label: editConfirm.newLabel,
-      p_reset: reset,
-    });
-    if (rpcErr) {
-      setError(
-        rpcErr.message.includes("Could not find the function")
-          ? "This action needs migration 0003_screening.sql; run it in the Supabase SQL Editor first."
-          : rpcErr.message
-      );
-      setEditConfirm(null);
-      return;
-    }
-    setEditConfirm(null);
-    setEditingReasonId(null);
-    load();
-    offerAiRevert();
-  }
-
   const pct = mineTotal > 0 ? Math.round((mineDone / mineTotal) * 100) : 0;
   const rKeys = reasonKeyMap(reasons);
 
@@ -1595,7 +1374,6 @@ export default function ScreenClient({
   const keyInputCls =
     "h-8 w-12 shrink-0 rounded-lg border border-zinc-300 bg-white py-0 text-center text-sm text-zinc-900 outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50";
 
-  const hasCriteria = Boolean(incText.trim() || reasons.length > 0);
 
   return (
     <main
@@ -2302,80 +2080,41 @@ export default function ScreenClient({
               </span>
             </button>
             {criteriaOpen && (
-              <div className="mt-2 text-sm">
-                {criteriaEditing ? (
-                  <div className="flex flex-col gap-2">
-                    <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                      Inclusion criteria
-                      <textarea
-                        className={`${inputCls} min-h-20`}
-                        value={incText}
-                        onChange={(e) => setIncText(e.target.value)}
-                      />
-                    </label>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      The exclusion criteria ARE the exclusion reasons list
-                      (E1 to E{Math.max(1, reasons.length)}); edit them
-                      under Manage reasons below the exclude buttons.
+              <div className="mt-2 flex flex-col gap-2 text-sm">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">
+                    Include when
+                  </p>
+                  <InclusionCriteriaEditor
+                    projectId={project.id}
+                    initial={project.inclusion_criteria}
+                    canEdit={isOwner}
+                    onRecordsRestored={load}
+                    emptyText={
+                      reasons.length > 0
+                        ? "No inclusion criteria written down yet."
+                        : "No criteria written down yet. Doing that before screening keeps the whole team calibrated."
+                    }
+                  />
+                </div>
+                {reasons.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-red-600">
+                      Exclude when
                     </p>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={saveCriteria}
-                        disabled={savingCriteria}
-                        className="text-xs font-medium text-emerald-600 underline underline-offset-2"
-                      >
-                        {savingCriteria ? "Saving..." : "Save"}
-                      </button>
-                      <button
-                        onClick={() => setCriteriaEditing(false)}
-                        className="text-xs text-zinc-500 dark:text-zinc-400 underline underline-offset-2"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {hasCriteria ? (
-                      <div className="flex flex-col gap-2">
-                        {incText.trim() && (
-                          <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">
-                              Include when
-                            </p>
-                            <p className="whitespace-pre-line text-zinc-700 dark:text-zinc-300">
-                              {incText}
-                            </p>
-                          </div>
-                        )}
-                        {reasons.length > 0 && (
-                          <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-red-600">
-                              Exclude when
-                            </p>
-                            <ul className="text-zinc-700 dark:text-zinc-300">
-                              {reasons.map((rr, i) => (
-                                <li key={rr.id}>
-                                  E{i + 1}: {rr.label}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <p className="italic text-zinc-500 dark:text-zinc-400">
-                        No criteria written down yet. Doing that before
-                        screening keeps the whole team calibrated.
+                    <ul className="text-zinc-700 dark:text-zinc-300">
+                      {reasons.map((rr, i) => (
+                        <li key={rr.id}>
+                          E{i + 1}: {rr.label}
+                        </li>
+                      ))}
+                    </ul>
+                    {isOwner && (
+                      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        Edit these under manage, next to the exclude buttons.
                       </p>
                     )}
-                    {isOwner && (<button
-                      onClick={() => setCriteriaEditing(true)}
-                      className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 underline underline-offset-2 hover:text-zinc-700 dark:hover:text-zinc-300"
-                    >
-                      Edit
-                    </button>)}
-                  </>
+                  </div>
                 )}
               </div>
             )}
@@ -2383,6 +2122,7 @@ export default function ScreenClient({
 
           <HighlightingCard
             project={project}
+            canEdit={isOwner}
             onSaved={(inc, exc) => {
               setKwInclude(inc);
               setKwExclude(exc);
@@ -2402,123 +2142,51 @@ export default function ScreenClient({
               </button>)}
             </div>
 
-            {reasons.length === 0 && (
-              <p className="mb-2 text-sm italic text-zinc-500 dark:text-zinc-400">
-                No exclusion reasons yet. Add some to exclude with one
-                keypress.
-              </p>
-            )}
-
-            <div className="flex flex-col gap-1">
-              {reasons.map((r) => (
-                <div key={r.id} className="flex items-center gap-2">
-                  {editingReasonId === r.id ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        requestEditSave(r);
-                      }}
-                      className="flex flex-1 items-center gap-2"
+            {manageOpen ? (
+              <ExclusionReasonsEditor
+                projectId={project.id}
+                reasons={reasons}
+                inclusionKeys={incCodes.map((c) => c.hotkey).filter(Boolean)}
+                onChanged={loadReasons}
+                onRecordsRestored={load}
+              />
+            ) : (
+              <>
+                {reasons.length === 0 && (
+                  <p className="mb-2 text-sm italic text-zinc-500 dark:text-zinc-400">
+                    No exclusion reasons yet. Add some to exclude with one
+                    keypress.
+                  </p>
+                )}
+                <div className="flex flex-col gap-1">
+                  {reasons.map((r) => (
+                    <button
+                      key={r.id}
+                      onClick={() => decide("exclude", r.id)}
+                      disabled={saving || !current}
+                      className="flex flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-zinc-800 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-red-950"
                     >
-                      <input
-                        className={keyInputCls}
-                        value={editingReasonKey}
-                        onChange={(e) => setEditingReasonKey(e.target.value)}
-                        maxLength={1}
-                        title="Hotkey: any free digit or letter except I/E/N/U; blank uses the next free digit"
-                      />
-                      <input
-                        className={`${inputCls} h-8 min-w-0 flex-1 py-0`}
-                        value={editingLabel}
-                        onChange={(e) => setEditingLabel(e.target.value)}
-                        autoFocus
-                      />
-                      <button type="submit" className="text-xs underline underline-offset-2">
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingReasonId(null)}
-                        className="text-xs text-zinc-500 dark:text-zinc-400 underline underline-offset-2"
+                      <span
+                        className={keyChip}
+                        title={
+                          rKeys.get(r.id)
+                            ? undefined
+                            : "No free key; assign one via manage"
+                        }
                       >
-                        Cancel
-                      </button>
-                    </form>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => decide("exclude", r.id)}
-                        disabled={saving || !current}
-                        className="flex flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-zinc-800 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-red-950"
-                      >
-                        <span
-                          className={keyChip}
-                          title={
-                            rKeys.get(r.id)
-                              ? undefined
-                              : "No free key; assign one via manage"
-                          }
-                        >
-                          {(rKeys.get(r.id) || "·").toUpperCase()}
-                        </span>
-                        <span className="min-w-0 flex-1">{r.label}</span>
-                      </button>
-                      {manageOpen && (
-                        <span className="flex shrink-0 gap-2">
-                          <button
-                            onClick={() => {
-                              setEditingReasonId(r.id);
-                              setEditingLabel(r.label);
-                              setEditingReasonKey(r.hotkey || "");
-                            }}
-                            className="text-xs text-zinc-500 dark:text-zinc-400 underline underline-offset-2 hover:text-zinc-700 dark:hover:text-zinc-300"
-                          >
-                            edit
-                          </button>
-                          <button
-                            onClick={() => deleteReason(r)}
-                            className="text-xs text-zinc-500 dark:text-zinc-400 underline underline-offset-2 hover:text-red-600"
-                          >
-                            delete
-                          </button>
-                        </span>
-                      )}
-                    </>
-                  )}
+                        {(rKeys.get(r.id) || "·").toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">{r.label}</span>
+                    </button>
+                  ))}
                 </div>
-              ))}
-            </div>
-
-            {manageOpen && (
-              <form onSubmit={addReason} className="mt-2 flex gap-2">
-                <input
-                  className={keyInputCls}
-                  placeholder="key"
-                  value={newReasonKey}
-                  onChange={(e) => setNewReasonKey(e.target.value)}
-                  maxLength={1}
-                  title="Hotkey: any free digit or letter except I/E/N/U; blank uses the next free digit"
-                />
-                <input
-                  className={`${inputCls} h-8 min-w-0 flex-1 py-0`}
-                  placeholder="New exclusion reason"
-                  value={newReason}
-                  onChange={(e) => setNewReason(e.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="rounded-md border border-zinc-300 px-3 text-xs text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                >
-                  Add
-                </button>
-              </form>
-            )}
-
-            {reasons.some((r) => !rKeys.get(r.id)) && (
-              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                Reasons marked · have no key left: the free digits ran out.
-                Give them any free letter (or digit) via manage.
-              </p>
+                {reasons.some((r) => !rKeys.get(r.id)) && (
+                  <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                    Reasons marked · have no key left: the free digits ran out.
+                    Give them any free letter (or digit) via manage.
+                  </p>
+                )}
+              </>
             )}
 
             <div className="mt-1 border-t border-zinc-100 pt-1 dark:border-zinc-800">
@@ -2790,74 +2458,6 @@ export default function ScreenClient({
         </div>
       )}
 
-      {/* ---------------- Edit impact dialog ---------------- */}
-      {aiRevert !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6">
-          <div className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
-            <h3 className="mb-2 font-semibold text-zinc-900 dark:text-zinc-50">
-              The AI prescreen used the previous criteria
-            </h3>
-            <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
-              {aiRevert} record(s) are currently removed by the AI
-              prescreen based on the criteria before this change. Its
-              stored votes no longer apply; a rerun judges against the
-              new wording, but removed records stay removed until
-              restored. Restoring puts them back into screening for
-              re-evaluation.
-            </p>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={aiRevertRestore}
-                className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-zinc-50 hover:bg-teal-800 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
-              >
-                Criteria changed: restore the {aiRevert} record(s)
-              </button>
-              <button
-                onClick={() => setAiRevert(null)}
-                className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-              >
-                Small fix: keep them removed
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {editConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6">
-          <div className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
-            <h3 className="mb-2 font-semibold text-zinc-900 dark:text-zinc-50">
-              This reason has already been used
-            </h3>
-            <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
-              {editConfirm.affected} decision(s) across the team carry this
-              reason. If the edit is a small fix (typo, wording), keep them. If
-              the criterion itself changed, the affected records should return
-              to the screening queue and be judged again.
-            </p>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={() => confirmEdit(false)}
-                className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-zinc-50 hover:bg-teal-800 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
-              >
-                Small fix: keep the {editConfirm.affected} decision(s)
-              </button>
-              <button
-                onClick={() => confirmEdit(true)}
-                className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950"
-              >
-                Real change: return those records to the queue
-              </button>
-              <button
-                onClick={() => setEditConfirm(null)}
-                className="text-sm text-zinc-500 dark:text-zinc-400 underline underline-offset-2"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }
