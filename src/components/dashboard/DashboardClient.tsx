@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import CalendarFeedCard from "@/components/dashboard/CalendarFeedCard";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Project } from "@/lib/types";
@@ -225,8 +224,6 @@ export default function DashboardClient({ userId }: { userId: string }) {
           ))}
         </div>
       )}
-
-      <CalendarFeedCard />
 
       <div className="mt-16 border-t border-zinc-200 pt-4 dark:border-zinc-800">
         <button
