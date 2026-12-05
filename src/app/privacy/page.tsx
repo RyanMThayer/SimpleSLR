@@ -16,7 +16,7 @@ export const metadata: Metadata = {
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="December 3, 2026">
+    <LegalPage title="Privacy policy" updated="December 4, 2026">
       <LegalSection heading="Who is responsible">
         <p>
           SimpleSLR (simpleslr.de) is operated by Ryan Thayer,
@@ -151,6 +151,44 @@ export default function PrivacyPage() {
           and is deleted when the owner disconnects. The legal basis is
           Art. 6(1)(f) GDPR (the team&apos;s interest in managing its own
           references).
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="Mendeley integration">
+        <p>
+          A review owner can link a review to a Mendeley library (their own
+          or a private group) by signing in at Mendeley, a service of
+          Elsevier. SimpleSLR never sees the Mendeley password; it stores
+          the sign-in tokens Mendeley issues, encrypted, and deletes them
+          when the owner disconnects, leaves the review or deletes their
+          account. The data read and written is the same as for Zotero:
+          references, tags, notes and PDFs of documents in the folders the
+          team imports, and, when a member clicks Send to Mendeley, the
+          team&apos;s settled decisions, exclusion reasons and concept codes
+          as tags, codes and excerpts as a note, and stored full-text PDFs.
+          Individual reviewers&apos; opinions, names and comments are not
+          sent. Mendeley processes this data under Elsevier&apos;s own terms
+          and privacy policy, which the owner accepted when creating their
+          Mendeley account. The legal basis is Art. 6(1)(f) GDPR (the
+          team&apos;s interest in managing its own references).
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="Calendar feed">
+        <p>
+          Each user can create a private calendar link that shows their
+          review deadlines in a calendar app. It contains only review
+          titles, stage names, due dates, progress percentages and links to
+          the reviews; no teammates&apos; names, records or emails. The link
+          is a long random secret stored as a hash and in encrypted form;
+          resetting it on the dashboard stops the old link at once, and it
+          is deleted with the account. When you subscribe in a calendar
+          service such as Google Calendar or Outlook, that service fetches
+          the feed from its own servers and stores the events under its
+          terms; that is your choice and is not needed to use SimpleSLR.
+          Our hosting provider&apos;s short-lived request logs record the
+          link&apos;s address like any other request. The legal basis is
+          Art. 6(1)(b) GDPR (providing the feature you asked for).
         </p>
       </LegalSection>
 

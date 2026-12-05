@@ -75,3 +75,22 @@ export function verifyWebhookSignature(
   const given = Buffer.from(m[1], "hex");
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
+
+/**
+ * A value signed with the server key, for short-lived round trips such
+ * as the OAuth state of "Connect Mendeley": "<value>.<signature>".
+ */
+export function signValue(value: string): string {
+  const sig = createHmac("sha256", masterKey()).update(`signed:${value}`).digest("base64url");
+  return `${value}.${sig}`;
+}
+
+/** The value of a signValue() string, or null if the signature is wrong. */
+export function verifySigned(signed: string): string | null {
+  const i = signed.lastIndexOf(".");
+  if (i <= 0) return null;
+  const value = signed.slice(0, i);
+  const given = Buffer.from(signed.slice(i + 1), "base64url");
+  const expected = createHmac("sha256", masterKey()).update(`signed:${value}`).digest();
+  return given.length === expected.length && timingSafeEqual(given, expected) ? value : null;
+}

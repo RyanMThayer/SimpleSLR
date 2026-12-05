@@ -86,6 +86,13 @@ export async function POST(req: Request) {
 
       case "connect": {
         if (!owner) return ownerOnly();
+        // A review links to Zotero or Mendeley, not both.
+        const { data: mendeley } = await supabase
+          .from("mendeley_links")
+          .select("project_id")
+          .eq("project_id", projectId)
+          .maybeSingle();
+        if (mendeley) return NextResponse.json({ error: "This review is linked to Mendeley. Disconnect Mendeley first to use Zotero instead." });
         const lib = body.library;
         if (!lib || (lib.type !== "user" && lib.type !== "group") || !/^\d+$/.test(lib.id ?? "")) {
           return NextResponse.json({ error: "Choose a library." });

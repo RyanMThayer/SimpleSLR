@@ -11,7 +11,7 @@ import {
 } from "@/lib/openproject/stages";
 import type { ProjectMember } from "@/lib/types";
 
-const FLAG_STYLE: Record<ScheduleFlag, { label: string; cls: string } | null> = {
+export const FLAG_STYLE: Record<ScheduleFlag, { label: string; cls: string } | null> = {
   done: { label: "done", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
   overdue: { label: "overdue", cls: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300" },
   behind: { label: "behind", cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
@@ -19,7 +19,7 @@ const FLAG_STYLE: Record<ScheduleFlag, { label: string; cls: string } | null> = 
   unscheduled: null,
 };
 
-function relative(days: number): string {
+export function relative(days: number): string {
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
   if (days === -1) return "yesterday";

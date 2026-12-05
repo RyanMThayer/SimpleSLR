@@ -2,6 +2,7 @@ import Link from "next/link";
 import ThemeMenu from "@/components/ThemeMenu";
 import OpenProjectAutoSync from "@/components/project/OpenProjectAutoSync";
 import ZoteroAutoSync from "@/components/project/ZoteroAutoSync";
+import MendeleyAutoSync from "@/components/project/MendeleyAutoSync";
 
 export default function AppHeader({
   email,
@@ -36,6 +37,7 @@ export default function AppHeader({
       <div className="flex shrink-0 items-center gap-4">
         {projectId && <OpenProjectAutoSync projectId={projectId} />}
         {projectId && <ZoteroAutoSync projectId={projectId} />}
+        {projectId && <MendeleyAutoSync projectId={projectId} />}
         <Link
           href="/guide"
           className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
