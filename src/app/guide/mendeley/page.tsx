@@ -75,7 +75,7 @@ export default function MendeleyHelpPage() {
           </li>
           <li>
             <b>PDFs</b> found or uploaded in SimpleSLR are attached when Mendeley has none, and <b>a note</b> on each
-            coded study holds its concept codes and excerpts.
+            extracted or coded study holds its final extracted data, concept codes and excerpts.
           </li>
           <li>
             SimpleSLR only changes tags that start with &ldquo;SLR&rdquo;, its own collections and its own note. Nothing

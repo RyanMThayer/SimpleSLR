@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptToken } from "@/lib/openproject/crypto";
 import { recordScreening, type RecordScreening } from "@/lib/openproject/progress";
 import { importRefs } from "@/lib/importRefs";
+import { loadNoteExtraction } from "@/lib/extractionNote";
 import { rememberItems } from "./remember";
 import {
   ZoteroError,
@@ -157,7 +158,14 @@ async function projectRow(supabase: SupabaseClient, projectId: string) {
     .single();
   if (error || !data) throw new Error(error?.message ?? "Review not found.");
   // refs_send_all arrives with migration 0043; missing means on, the default.
-  return data as { id: string; required_opinions_ta: number; required_opinions_ft: number; refs_send_all?: boolean };
+  return data as {
+    id: string;
+    required_opinions_ta: number;
+    required_opinions_ft: number;
+    refs_send_all?: boolean;
+    extraction_enabled?: boolean;
+    extraction_mode?: string;
+  };
 }
 
 /** Map rows for one Zotero key, in a stable order. */
@@ -475,7 +483,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
 
   try {
     const project = await projectRow(supabase, projectId);
-    const [states, reasons, concepts, codes, excerpts] = await Promise.all([
+    const [states, reasons, concepts, codes, excerpts, extractionOf] = await Promise.all([
       recordScreening(supabase, project),
       all<{ id: string; label: string }>((a, b) =>
         supabase.from("exclusion_reasons").select("id, label").eq("project_id", projectId).range(a, b)
@@ -489,6 +497,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
       all<{ record_id: string; concept_id: string; quote: string; page: number | null }>((a, b) =>
         supabase.from("concept_excerpts").select("record_id, concept_id, quote, page").eq("project_id", projectId).range(a, b)
       ).catch(() => []),
+      loadNoteExtraction(supabase, project),
     ]);
     const reasonLabel = new Map(reasons.map((r) => [r.id, r.label]));
     const conceptLabel = new Map(concepts.map((c) => [c.id, c.label]));
@@ -505,6 +514,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
 
     // What SimpleSLR wants on each record's item.
     const noteFor = (recordId: string): NoteContent => ({
+      extraction: extractionOf(recordId),
       codes: codes
         .filter((c) => c.record_id === recordId && conceptLabel.has(c.concept_id))
         .map((c) => ({ concept: conceptLabel.get(c.concept_id)!, unit: c.unit, note: c.note })),

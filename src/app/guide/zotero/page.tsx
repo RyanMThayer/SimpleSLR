@@ -99,7 +99,8 @@ export default function ZoteroHelpPage() {
             unless it already has a PDF there. They count toward your Zotero storage (300 MB free).
           </li>
           <li>
-            <b>A note</b> on each coded study with its concept codes and the excerpts quoted in the reading room.
+            <b>A note</b> on each extracted or coded study with its final extracted data, its concept codes and the
+            excerpts quoted in the reading room.
           </li>
           <li>
             Screened records (or, with that option off, only studies that passed title and abstract screening) that

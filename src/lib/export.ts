@@ -33,7 +33,12 @@ export function slugify(name: string): string {
  * SimpleSLR does not track publication types; adjust in Zotero after
  * import where needed.
  */
-export function buildRis(records: RecordRow[]): string {
+/**
+ * notes: an optional note per record id (for example its extracted
+ * data), written as N1 in RIS and note in BibTeX so reference managers
+ * keep it with the item.
+ */
+export function buildRis(records: RecordRow[], notes?: Map<string, string>): string {
   const lines: string[] = [];
   for (const r of records) {
     lines.push("TY  - JOUR");
@@ -48,6 +53,8 @@ export function buildRis(records: RecordRow[]): string {
     if (r.abstract) lines.push(`AB  - ${r.abstract.replace(/\s*\n\s*/g, " ")}`);
     if (r.doi) lines.push(`DO  - ${r.doi}`);
     if (r.url) lines.push(`UR  - ${r.url}`);
+    const note = notes?.get(r.id);
+    if (note) lines.push(`N1  - ${note.replace(/\s*\n\s*/g, " ")}`);
     lines.push("ER  - ");
     lines.push("");
   }
@@ -114,7 +121,7 @@ export function bibtexKeyStem(authors: string | null): string {
  * reference manager after import where needed. Keys are
  * surnameYEAR with a, b, c suffixes on collisions.
  */
-export function buildBibtex(records: RecordRow[]): string {
+export function buildBibtex(records: RecordRow[], notes?: Map<string, string>): string {
   const used = new Set<string>();
   const entries = records.map((r) => {
     const base = `${bibtexKeyStem(r.authors)}${r.year ?? ""}` || "record";
@@ -134,6 +141,8 @@ export function buildBibtex(records: RecordRow[]): string {
     if (r.doi) fields.push(["doi", escapeBibtex(r.doi)]);
     if (r.url) fields.push(["url", escapeBibtex(r.url)]);
     if (r.abstract) fields.push(["abstract", escapeBibtex(r.abstract)]);
+    const note = notes?.get(r.id);
+    if (note) fields.push(["note", escapeBibtex(note)]);
 
     const body = fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n");
     return `@article{${key},\n${body}\n}`;
