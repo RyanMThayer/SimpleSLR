@@ -62,8 +62,11 @@ export default function MendeleyHelpPage() {
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection with sub-collections for studies that passed
-            title and abstract, were included, or were excluded at either stage.
+            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection with sub-collections that follow the
+            PRISMA 2020 flow diagram, each holding the records of the next: <i>2 Full texts assessed</i> (passed title
+            and abstract) and <i>3 Studies included</i>. <i>1 Records screened</i>, with every screened record, is
+            added only when an owner ticks <i>Also send records excluded at title and abstract</i>. Exclusion reasons
+            are kept as tags.
           </li>
           <li>
             <b>Tags.</b> Decisions (<code className={code}>SLR: included</code> ...), the exclusion reason (

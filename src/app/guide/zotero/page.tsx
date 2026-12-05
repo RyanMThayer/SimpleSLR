@@ -80,11 +80,12 @@ export default function ZoteroHelpPage() {
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection with four subcollections.{" "}
-            <i>Passed title and abstract</i> holds every study that got through title and abstract screening, your
-            full-text reading list, and keeps it after the full-text decision. <i>Included</i>,{" "}
-            <i>Excluded at title and abstract</i> and <i>Excluded at full text</i> each hold the studies with that
-            settled decision, ready to cite from Word or LibreOffice.
+            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection whose subcollections follow the
+            PRISMA 2020 flow diagram, each holding the records of the next. <i>2 Full texts assessed</i> holds every
+            study that passed title and abstract screening, your full-text reading list. <i>3 Studies included</i>{" "}
+            holds the included studies, ready to cite from Word or LibreOffice. <i>1 Records screened</i> holds every screened record and is created only when an owner ticks{" "}
+            <i>Also send records excluded at title and abstract</i>; it is off by default because it can mean
+            thousands of items. Exclusion reasons are kept as tags.
           </li>
           <li>
             <b>Tags.</b> Decisions (<code className={code}>SLR: included</code>,{" "}
@@ -100,8 +101,8 @@ export default function ZoteroHelpPage() {
             <b>A note</b> on each coded study with its concept codes and the excerpts quoted in the reading room.
           </li>
           <li>
-            Studies that passed title and abstract screening but are not in Zotero yet, such as papers found by
-            snowballing, are created there, tagged{" "}
+            Studies that passed title and abstract screening (or, with that option on, any screened record) but
+            are not in Zotero yet, such as papers found by snowballing, are created there, tagged{" "}
             <code className={code}>SimpleSLR</code>. Studies imported from Zotero are reused, never copied.
           </li>
           <li>

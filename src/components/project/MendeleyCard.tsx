@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import SendAllRecordsToggle from "./SendAllRecordsToggle";
 import { mApi } from "@/lib/mendeley/clientApi";
 import { PARENT_COLLECTION_NAME, STAGE_COLLECTIONS } from "@/lib/zotero/map";
 
@@ -22,6 +23,7 @@ type PushReply = {
   done?: boolean;
   included?: number;
   passedTa?: number;
+  screened?: number | null;
   created?: number;
   updated?: number;
   notes?: number;
@@ -174,7 +176,7 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
     if (e) setError(e);
     if (last) {
       const parts = [
-        `${last.passedTa ?? 0} in "${PARENT_COLLECTION_NAME} / ${STAGE_COLLECTIONS.passed_ta}" and ${last.included ?? 0} in "${STAGE_COLLECTIONS.included}"`,
+        `${typeof last.screened === "number" ? `${last.screened} in "${STAGE_COLLECTIONS.screened}", ` : ""}${last.passedTa ?? 0} in "${STAGE_COLLECTIONS.passed_ta}" and ${last.included ?? 0} in "${STAGE_COLLECTIONS.included}" (inside "${PARENT_COLLECTION_NAME}")`,
         sum.created ? `${sum.created} new document${sum.created === 1 ? "" : "s"} created` : null,
         sum.updated ? `decision tags and collections updated on ${sum.updated} document${sum.updated === 1 ? "" : "s"}` : null,
         sum.notes ? `${sum.notes} note${sum.notes === 1 ? "" : "s"} with codes and excerpts written` : null,
@@ -368,12 +370,17 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
             <details className="text-xs text-zinc-500 dark:text-zinc-400">
               <summary className="cursor-pointer select-none">Details</summary>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                <li>Sub-collections: {Object.values(STAGE_COLLECTIONS).join(", ")}.</li>
+                <li>
+                  Sub-collections follow the PRISMA flow, and each holds the records of the next: 
+                  {Object.values(STAGE_COLLECTIONS).join(", ")}. The first is filled only when the option below is on.
+                </li>
                 <li>Studies that passed title and abstract but are not in Mendeley yet (for example from snowballing) are added.</li>
+                <li>Exclusion reasons stay as tags. Older &ldquo;Excluded at&rdquo; collections are no longer updated; you can delete them.</li>
                 <li>Tags starting &ldquo;SLR&rdquo; hold the decision, exclusion reason and concept codes.</li>
                 <li>Your PDFs are attached when Mendeley has none, and a note holds your codes and excerpts.</li>
               </ul>
             </details>
+            <SendAllRecordsToggle projectId={projectId} isOwner={isOwner} />
           </div>
 
           <div className="mt-2 flex flex-wrap gap-2">
