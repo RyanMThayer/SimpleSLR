@@ -10,6 +10,9 @@ import { importRefs } from "@/lib/importRefs";
 import { zApi } from "@/lib/zotero/clientApi";
 import { plainRef, type ZoteroRef } from "@/lib/zotero/map";
 import { rememberItems } from "@/lib/zotero/remember";
+import { mApi } from "@/lib/mendeley/clientApi";
+import { plainRef as mendeleyPlainRef, type MendeleyRef } from "@/lib/mendeley/map";
+import { rememberDocuments } from "@/lib/mendeley/remember";
 
 const FIELD_LABELS: { key: keyof ColumnMapping; label: string }[] = [
   { key: "title", label: "Title (required)" },
@@ -51,7 +54,10 @@ export default function ImportClient({
   // Zotero as a source (migration 0032), offered once the review is
   // connected in Project settings.
   const [zoteroOn, setZoteroOn] = useState(false);
-  const [source, setSource] = useState<"file" | "zotero">("file");
+  // Or Mendeley (migration 0040); a review links to one of the two.
+  const [mendeleyOn, setMendeleyOn] = useState(false);
+  const [source, setSource] = useState<"file" | "zotero" | "mendeley">("file");
+  const [mendeleyRefs, setMendeleyRefs] = useState<MendeleyRef[] | null>(null);
   const [collections, setCollections] = useState<{ key: string; path: string; numItems: number | null }[] | null>(null);
   const [collectionKey, setCollectionKey] = useState("");
   // The loaded Zotero items, parallel to refs, and what to watch.
@@ -69,25 +75,46 @@ export default function ImportClient({
       .eq("project_id", projectId)
       .maybeSingle()
       .then(({ data }) => setZoteroOn(Boolean(data)));
+    createClient()
+      .from("mendeley_links")
+      .select("project_id")
+      .eq("project_id", projectId)
+      .maybeSingle()
+      .then(({ data }) => setMendeleyOn(Boolean(data)));
   }, [projectId]);
 
-  async function chooseSource(next: "file" | "zotero") {
+  const manager = source === "mendeley" ? "Mendeley" : "Zotero";
+
+  async function chooseSource(next: "file" | "zotero" | "mendeley") {
     reset();
     setFileName(null);
+    if (next !== source) {
+      setCollections(null);
+      setCollectionKey("");
+    }
     setSource(next);
-    if (next === "zotero" && collections === null) {
+    if (next !== "file") {
       setLoadingZotero(true);
-      const r = await zApi<{ collections?: { key: string; path: string; numItems: number | null }[] }>(
-        "collections",
-        projectId
-      );
+      const r =
+        next === "mendeley"
+          ? await mApi<{ collections?: { key: string; path: string; numItems: number | null }[] }>("folders", projectId)
+          : await zApi<{ collections?: { key: string; path: string; numItems: number | null }[] }>(
+              "collections",
+              projectId
+            );
       setLoadingZotero(false);
       if (r.error) {
         setError(r.error);
         return;
       }
       setCollections(r.collections ?? []);
-      if (!r.collections?.length) setError("This Zotero library has no collections yet. Create one in Zotero and put the search results in it.");
+      if (!r.collections?.length) {
+        setError(
+          next === "mendeley"
+            ? "This Mendeley library has no folders yet. Create one in Mendeley and put the search results in it."
+            : "This Zotero library has no collections yet. Create one in Zotero and put the search results in it."
+        );
+      }
     }
   }
 
@@ -96,6 +123,25 @@ export default function ImportClient({
     if (!col) return;
     reset();
     setLoadingZotero(true);
+    if (source === "mendeley") {
+      const r = await mApi<{ refs?: MendeleyRef[] }>("items", projectId, { folderId: col.key });
+      setLoadingZotero(false);
+      if (r.error) {
+        setError(r.error);
+        return;
+      }
+      const mrefs = r.refs ?? [];
+      if (mrefs.length === 0) {
+        setError("No references found in this folder.");
+        return;
+      }
+      setFileName(`Mendeley: ${col.path}`);
+      if (!sourceLabel) setSourceLabel(sourceLabelDefault || col.path);
+      setRefs(mrefs.map(mendeleyPlainRef));
+      setMendeleyRefs(mrefs);
+      setZoteroCollection({ key: col.key, path: col.path });
+      return;
+    }
     const r = await zApi<{ refs?: ZoteroRef[]; skipped?: number; version?: number | null }>("items", projectId, {
       collectionKey: col.key,
     });
@@ -126,6 +172,7 @@ export default function ImportClient({
     setResult(null);
     setProgress(null);
     setZoteroRefs(null);
+    setMendeleyRefs(null);
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -262,6 +309,23 @@ export default function ImportClient({
         watching = !wErr;
       }
     }
+    if (mendeleyRefs && mendeleyRefs.length === out.recordIds.length) {
+      await rememberDocuments(supabase, projectId, out.recordIds, mendeleyRefs);
+      if (keepSynced && zoteroCollection) {
+        const { error: wErr } = await supabase.from("mendeley_watches").upsert(
+          {
+            project_id: projectId,
+            folder_id: zoteroCollection.key,
+            folder_path: zoteroCollection.path,
+            database_id: databaseId,
+            source_label: sourceLabel || null,
+            created_by: userId,
+          },
+          { onConflict: "project_id,folder_id" }
+        );
+        watching = !wErr;
+      }
+    }
 
     setProgress(null);
     setImporting(false);
@@ -271,7 +335,9 @@ export default function ImportClient({
           ? ` ${out.uncorroborated} title match(es) had no author or year confirmation and were kept as unique; check them in the records table if that seems off.`
           : "") +
         (watching
-          ? " New items added to this Zotero collection will be imported automatically, and PDFs, tags and notes from Zotero are being read in the background."
+          ? mendeleyRefs
+            ? " New documents added to this Mendeley folder will be imported automatically, and PDFs, tags and notes from Mendeley are being read in the background."
+            : " New items added to this Zotero collection will be imported automatically, and PDFs, tags and notes from Zotero are being read in the background."
           : "")
     );
     setRefs(null);
@@ -279,8 +345,10 @@ export default function ImportClient({
     setCsvHeader(null);
     setFileName(null);
     setZoteroRefs(null);
+    setMendeleyRefs(null);
     onDone?.();
     if (zoteroRefs) zApi("pull", projectId).catch(() => {});
+    if (mendeleyRefs) mApi("pull", projectId).catch(() => {});
   }
 
   const withAbstract = refs?.filter((r) => r.abstract).length ?? 0;
@@ -295,14 +363,21 @@ export default function ImportClient({
 
   return (
     <div className="flex flex-col gap-3">
-      {zoteroOn && (
+      {(zoteroOn || mendeleyOn) && (
         <div className="flex items-center gap-2" role="group" aria-label="Import from">
           <button type="button" onClick={() => chooseSource("file")} className={toggleCls(source === "file")}>
             From a file
           </button>
-          <button type="button" onClick={() => chooseSource("zotero")} className={toggleCls(source === "zotero")}>
-            From Zotero
-          </button>
+          {zoteroOn && (
+            <button type="button" onClick={() => chooseSource("zotero")} className={toggleCls(source === "zotero")}>
+              From Zotero
+            </button>
+          )}
+          {mendeleyOn && (
+            <button type="button" onClick={() => chooseSource("mendeley")} className={toggleCls(source === "mendeley")}>
+              From Mendeley
+            </button>
+          )}
         </div>
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -315,17 +390,21 @@ export default function ImportClient({
             onChange={(e) => setSourceLabel(e.target.value)}
           />
         </label>
-        {source === "zotero" ? (
+        {source !== "file" ? (
           <div className="flex flex-1 items-end gap-2">
             <label className="flex flex-1 flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Zotero collection
+              {source === "mendeley" ? "Mendeley folder" : "Zotero collection"}
               <select
                 className="h-10 rounded-lg border border-zinc-300 bg-white px-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
                 value={collectionKey}
                 onChange={(e) => setCollectionKey(e.target.value)}
                 disabled={loadingZotero || !collections?.length}
               >
-                <option value="">{collections === null ? "Loading collections..." : "Choose a collection"}</option>
+                <option value="">
+                  {collections === null
+                    ? `Loading ${source === "mendeley" ? "folders" : "collections"}...`
+                    : `Choose a ${source === "mendeley" ? "folder" : "collection"}`}
+                </option>
                 {(collections ?? []).map((c) => (
                   <option key={c.key} value={c.key}>
                     {c.path}
@@ -398,10 +477,10 @@ export default function ImportClient({
             <strong>{refs.length}</strong> records parsed · {withAbstract} with
             abstract · {withDoi} with DOI
           </span>
-          {zoteroRefs && (
+          {(zoteroRefs || mendeleyRefs) && (
             <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
               <input type="checkbox" checked={keepSynced} onChange={(e) => setKeepSynced(e.target.checked)} />
-              Keep this collection in sync (import items added later)
+              Keep this {manager === "Mendeley" ? "folder" : "collection"} in sync (import {manager === "Mendeley" ? "documents" : "items"} added later)
             </label>
           )}
           <button

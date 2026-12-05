@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import LegalPage, { LegalSection } from "@/components/LegalPage";
 
 export const metadata: Metadata = {
@@ -117,8 +118,11 @@ export default function ZoteroHelpPage() {
             <i>zotero.org &gt; Groups &gt; Create a New Group</i> and invite your teammates there.
           </li>
           <li>
-            Mendeley users can keep using RIS or BibTeX: export from Mendeley and import the file on the Discovery
-            page.
+            Mendeley users can connect Mendeley instead; see{" "}
+            <Link href="/guide/mendeley" className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
+              Connecting Mendeley
+            </Link>
+            . A review links to one of the two.
           </li>
         </ul>
       </LegalSection>

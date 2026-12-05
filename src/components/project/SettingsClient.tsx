@@ -10,6 +10,8 @@ import AiTransparency from "@/components/project/AiTransparency";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
 import OpenProjectCard from "@/components/project/OpenProjectCard";
 import ZoteroCard from "@/components/project/ZoteroCard";
+import MendeleyCard from "@/components/project/MendeleyCard";
+import ScheduleEditor from "@/components/project/ScheduleEditor";
 import { resyncOpenProject } from "@/components/project/OpenProjectAutoSync";
 import SnowballRuleBar from "@/components/project/SnowballRuleBar";
 import DeleteReviewCard from "@/components/project/DeleteReviewCard";
@@ -451,6 +453,7 @@ export default function SettingsClient({
 
           <section hidden={tab !== "team"} aria-label="Team">
             <TeamCard projectId={project.id} userId={userId} />
+            <ScheduleEditor project={project} userId={userId} isOwner={isOwner} />
           </section>
 
           <section hidden={tab !== "screening"} aria-label="Screening">
@@ -712,6 +715,7 @@ export default function SettingsClient({
           <section hidden={tab !== "integrations"} aria-label="Integrations">
             <OpenProjectCard project={project} userId={userId} />
             <ZoteroCard projectId={project.id} userId={userId} />
+            <MendeleyCard projectId={project.id} userId={userId} />
           </section>
         </div>
       </div>
@@ -761,10 +765,10 @@ export default function SettingsClient({
 
 const SECTIONS = [
   { id: "protocol", label: "Review protocol", blurb: "Questions, search, criteria" },
-  { id: "team", label: "Team", blurb: "Members and roles" },
+  { id: "team", label: "Team", blurb: "Members, roles, schedule" },
   { id: "screening", label: "Screening", blurb: "Pilot, reviewers, appraisal" },
   { id: "ai", label: "AI", blurb: "Settings, prompts, disclosure" },
-  { id: "integrations", label: "Integrations", blurb: "OpenProject and Zotero" },
+  { id: "integrations", label: "Integrations", blurb: "OpenProject, Zotero, Mendeley" },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
