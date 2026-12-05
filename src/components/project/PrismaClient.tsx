@@ -49,6 +49,7 @@ import type {
   AppraisalJudgment,
   AppraisalNote,
   AppraisalQuestion,
+  Concept,
   ExclusionReason,
   ExtractionField,
   ExtractionLogEntry,
@@ -72,6 +73,7 @@ import {
   verdictGlyph,
 } from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
+import CrossTabSection from "@/components/project/CrossTabSection";
 import {
   STARTER_FORM,
   extractionAgreement,
@@ -125,6 +127,10 @@ type Data = {
   extractionValues: ExtractionValue[];
   extractionStatuses: ExtractionStatus[];
   extractionLog: ExtractionLogEntry[];
+  /** Concepts and which studies hold them (ticked or excerpted), for
+   * the cross-tabulation. */
+  concepts: Concept[];
+  conceptMembership: { record_id: string; concept_id: string }[];
   /** Trigger-written history (migration 0029); null before it. */
   audit: AuditEvent[] | null;
   /** What the AI features did, from their ledgers. */
@@ -648,6 +654,19 @@ export default function PrismaClient({ project }: { project: Project }) {
       } catch {
         // Pre-migration; leave empty.
       }
+      // Concepts for the cross-tabulation: a study holds a concept when
+      // it is ticked in the matrix or has an excerpt for it.
+      const [conceptRows, tagPairs, excerptPairs] = await Promise.all([
+        fetchOptional<Concept>((f, t) =>
+          supabase.from("concepts").select("*").eq("project_id", project.id).order("position").range(f, t)
+        ),
+        fetchOptional<{ record_id: string; concept_id: string }>((f, t) =>
+          supabase.from("concept_tags").select("record_id, concept_id").eq("project_id", project.id).range(f, t)
+        ),
+        fetchOptional<{ record_id: string; concept_id: string }>((f, t) =>
+          supabase.from("concept_excerpts").select("record_id, concept_id").eq("project_id", project.id).range(f, t)
+        ),
+      ]);
       // Data extraction tables arrive with migration 0044.
       const [extractionFields, extractionValues, extractionStatuses, extractionLog] =
         await Promise.all([
@@ -733,6 +752,8 @@ export default function PrismaClient({ project }: { project: Project }) {
         extractionValues: extractionValues ?? [],
         extractionStatuses: extractionStatuses ?? [],
         extractionLog: extractionLog ?? [],
+        concepts: conceptRows ?? [],
+        conceptMembership: [...(tagPairs ?? []), ...(excerptPairs ?? [])],
       };
       setData(d);
       setCounts(computeCounts(d));
@@ -1382,6 +1403,10 @@ export default function PrismaClient({ project }: { project: Project }) {
   const extractionFinal = extractionStudies
     ? extractionStudies.filter((s) => s.ex.state === "final")
     : [];
+  const extractionFinals = new Map<string, ExtractionValue>();
+  for (const v of data?.extractionValues ?? []) {
+    if (v.extractor_id === null) extractionFinals.set(`${v.record_id}:${v.field_id}`, v);
+  }
   const extractionSummary =
     extractionStudies && data && counts
       ? {
@@ -1905,6 +1930,22 @@ export default function PrismaClient({ project }: { project: Project }) {
                 </table>
               </div>
             </section>
+          )}
+
+          {extractionStudies && extractionFinal.length > 0 && (
+            <CrossTabSection
+              className={section}
+              projectId={project.id}
+              fields={data.extractionFields}
+              finals={extractionFinals}
+              concepts={data.concepts}
+              membership={data.conceptMembership}
+              studies={extractionFinal.map((s) => ({
+                id: s.record.id,
+                label: studyLabel(s.record.authors, s.record.year, s.record.title),
+              }))}
+              onDownload={(name, csv) => downloadFile(`${base}-${name}`, csv, "text/csv")}
+            />
           )}
 
           <section className={`${section} print:hidden`}>
