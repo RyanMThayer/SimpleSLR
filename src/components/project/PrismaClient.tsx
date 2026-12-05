@@ -73,8 +73,7 @@ import {
 } from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
 import {
-  EGOV_PRESET,
-  EGOV_PRESET_REFS,
+  STARTER_FORM,
   extractionAgreement,
   formatValue,
   studyExtraction,
@@ -2172,9 +2171,11 @@ export default function PrismaClient({ project }: { project: Project }) {
                       "kitchenham2007",
                       "page2021",
                       ...(data.extractionFields.some((f) =>
-                        EGOV_PRESET.some((p) => p.label === f.label)
+                        STARTER_FORM.some(
+                          (p) => p.source.id === "bandara2015" && p.label === f.label
+                        )
                       )
-                        ? EGOV_PRESET_REFS
+                        ? ["bandara2015"]
                         : []),
                       ...(extractionMode === "independent"
                         ? ["cohen1960", "fleiss1971", "landiskoch1977"]

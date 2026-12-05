@@ -823,11 +823,13 @@ export default function SettingsClient({
                 </div>
               )}
               <More>
-                Owners set up the form in the reading room, starting from
-                an eGovernment and IS form (country, government level,
-                unit of analysis, research method, theory, technology or
-                service, key findings) or from scratch. Each field has a
-                definition so that reviewers fill it the same way. Pilot
+                Owners set up the form in the reading room. The fields
+                follow the review questions; domain fields such as country
+                or government level are added there. A starter form
+                reproduces the 14 dimensions Bandara et al. propose for IS
+                literature reviews, plus a notes field, for the team to
+                adapt. Give each field a definition so that reviewers fill
+                it the same way. Pilot
                 the form on a few studies, adjust it, and mark the pilot
                 finished. The Report shows a characteristics table of the
                 included studies with a CSV export, lists the fields as
@@ -840,7 +842,7 @@ export default function SettingsClient({
                 sources={[
                   { id: "kitchenham2007", where: "Section 6.4" },
                   { id: "page2021", where: "items 9, 10 and 17" },
-                  { id: "bandara2015", where: "the starter form" },
+                  { id: "bandara2015", where: "Figure 2, the starter form" },
                 ]}
               />
               {extractionMsg && <span className={ok}>{extractionMsg}</span>}

@@ -47,87 +47,80 @@ export function kindHasOptions(kind: ExtractionFieldKind): boolean {
 
 export type ExtractionPresetField = {
   label: string;
-  definition: string;
+  definition: string | null;
   kind: ExtractionFieldKind;
   options?: string[];
+  /** The source this field follows, as a reference id and passage. */
+  source: { id: string; where: string };
 };
 
 /**
- * Starter form for eGovernment and IS reviews. Research method,
- * theory and study context follow the pre-coding scheme of Bandara
- * et al. (2015); unit of analysis follows Webster and Watson (2002,
- * p. xvii). Every field can be edited or deleted.
+ * Starter form. It reproduces one published list whole, with nothing
+ * added: the 14 dimensions of the pre-coding scheme Bandara et al.
+ * (2015, Figure 2, p. 167) present as appropriate for most IS
+ * literature reviews, in their order, plus the space for additional
+ * notes Kitchenham and Charters (2007, section 6.4.2) list among the
+ * standard information of every form (the other standard items,
+ * reviewer, date and bibliographic details, SimpleSLR records
+ * itself). Bandara et al. give no answer options or definitions, so
+ * every field is free text and the team writes the definitions its
+ * review needs. Domain fields such as country or government level
+ * are added by the team from its review questions (Kitchenham and
+ * Charters 2007, section 6.4.1).
  */
-export const EGOV_PRESET: ExtractionPresetField[] = [
+const BANDARA_DIMENSIONS = [
+  "Definitions",
+  "Key characteristics",
+  "Objectives",
+  "Historical analysis",
+  "Antecedents",
+  "Success factors",
+  "Challenges",
+  "Consequences",
+  "Research methodologies",
+  "Research methods",
+  "Epistemologies",
+  "Theories",
+  "Contexts of studies",
+  "Future work",
+];
+
+export const STARTER_FORM: ExtractionPresetField[] = [
+  ...BANDARA_DIMENSIONS.map(
+    (label): ExtractionPresetField => ({
+      label,
+      definition: null,
+      kind: "long_text",
+      source: { id: "bandara2015", where: "Figure 2, p. 167" },
+    })
+  ),
   {
-    label: "Country or region",
-    definition:
-      "Where the study was conducted. List every country for cross-national studies.",
-    kind: "text",
-  },
-  {
-    label: "Government level",
-    definition:
-      "The level of government the study examines. Use Multiple levels when it compares levels.",
-    kind: "single",
-    options: [
-      "Supranational",
-      "National or federal",
-      "Regional or state",
-      "Local or municipal",
-      "Multiple levels",
-      "Not applicable",
-    ],
-  },
-  {
-    label: "Unit of analysis",
-    definition: "The level at which the study draws its conclusions.",
-    kind: "single",
-    options: [
-      "Individual",
-      "Group or team",
-      "Organization",
-      "Inter-organizational network",
-      "Society or sector",
-    ],
-  },
-  {
-    label: "Research method",
-    definition: "The main research method, as the authors describe it.",
-    kind: "single",
-    options: [
-      "Case study",
-      "Survey",
-      "Experiment",
-      "Interviews or focus groups",
-      "Design science",
-      "Mixed methods",
-      "Literature review",
-      "Conceptual or theoretical",
-      "Other",
-    ],
-  },
-  {
-    label: "Theory or framework",
-    definition:
-      "The theory, model or framework the study uses. Write None stated if it uses none.",
-    kind: "text",
-  },
-  {
-    label: "Technology or service",
-    definition:
-      "The digital government technology, system or service the study examines.",
-    kind: "text",
-  },
-  {
-    label: "Key findings",
-    definition:
-      "The findings that bear on the review questions, in a few sentences.",
+    label: "Notes",
+    definition: "Space for additional notes on the study.",
     kind: "long_text",
+    source: { id: "kitchenham2007", where: "section 6.4.2" },
   },
 ];
 
-export const EGOV_PRESET_REFS = ["bandara2015", "websterwatson2002"];
+export const STARTER_FORM_REFS = ["bandara2015", "kitchenham2007"];
+
+/** The starter field with this name, if any (case and spacing ignored). */
+export function presetFieldFor(label: string): ExtractionPresetField | undefined {
+  const k = normLabel(label);
+  return STARTER_FORM.find((p) => normLabel(p.label) === k);
+}
+
+export function normLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Starter fields not yet on the form, matched by name. */
+export function missingPresetFields(
+  existing: { label: string }[]
+): ExtractionPresetField[] {
+  const have = new Set(existing.map((f) => normLabel(f.label)));
+  return STARTER_FORM.filter((p) => !have.has(normLabel(p.label)));
+}
 
 /** True when a value holds nothing (and is not marked not reported). */
 export function isBlank(v: ExtractionValueData | undefined): boolean {

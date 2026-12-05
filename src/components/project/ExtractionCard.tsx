@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { btnSecondarySm, noAutofill } from "@/lib/ui";
-import { citeGroup } from "@/lib/references";
+import { citeNarrative, refById } from "@/lib/references";
 import {
-  EGOV_PRESET,
-  EGOV_PRESET_REFS,
   KIND_LABELS,
+  missingPresetFields,
+  presetFieldFor,
   formatValue,
   isAnswered,
   kindHasOptions,
@@ -375,15 +375,17 @@ export default function ExtractionCard({
       {fields.length === 0 ? (
         <div className="flex flex-col gap-2">
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            No extraction form yet. Start from the eGovernment form and
-            edit it under Manage, or write your own fields there.
+            No extraction form yet. Add the fields your review questions
+            need under Manage, or start from the published IS dimensions
+            below and adapt them.
           </p>
           <PresetButton
+            existing={fields}
             busy={busy}
             onClick={async () => {
               setBusy(true);
               setError(null);
-              const { added, error: insErr } = await insertPreset(project.id, 0);
+              const { added, error: insErr } = await insertPreset(project.id, []);
               setBusy(false);
               if (insErr) setError(insErr);
               else setFields(added);
@@ -489,19 +491,22 @@ export default function ExtractionCard({
 /** Append the eGovernment starter fields after the current ones. */
 async function insertPreset(
   projectId: string,
-  startPos: number
+  existing: ExtractionField[]
 ): Promise<{ added: ExtractionField[]; error: string | null }> {
+  // Fields whose name is already on the form are skipped.
+  const missing = missingPresetFields(existing);
+  if (missing.length === 0) return { added: [], error: null };
   const supabase = createClient();
   const { data, error } = await supabase
     .from("extraction_fields")
     .insert(
-      EGOV_PRESET.map((p, i) => ({
+      missing.map((p, i) => ({
         project_id: projectId,
         label: p.label,
         definition: p.definition,
         kind: p.kind,
         options: p.options ?? [],
-        position: startPos + i,
+        position: existing.length + i,
       }))
     )
     .select();
@@ -515,23 +520,63 @@ async function insertPreset(
 }
 
 function PresetButton({
+  existing,
   busy,
   onClick,
 }: {
+  existing: ExtractionField[];
   busy: boolean;
   onClick: () => void;
 }) {
+  const missing = missingPresetFields(existing).length;
+  const cite = (id: string, where: string) => citeNarrative(refById(id), where);
   return (
     <button
       onClick={onClick}
-      disabled={busy}
+      disabled={busy || missing === 0}
       className="rounded-lg border border-zinc-300 px-2 py-1.5 text-left text-xs text-zinc-700 hover:border-teal-600 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
     >
-      <span className="block font-medium">eGovernment and IS studies</span>
+      <span className="block font-medium">IS literature review dimensions</span>
       <span className="block text-zinc-500 dark:text-zinc-400">
-        {EGOV_PRESET.length} fields · {citeGroup(EGOV_PRESET_REFS)}
+        The 14 dimensions of {cite("bandara2015", "Figure 2")} and a
+        notes field from {cite("kitchenham2007", "section 6.4.2")}.{" "}
+        {missing === 0
+          ? "All of them are already on the form."
+          : existing.length > 0
+            ? `Adds the ${missing} not yet on the form.`
+            : ""}
       </span>
     </button>
+  );
+}
+
+/** Caret that shows or hides a field's definition. */
+function Caret({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-expanded={open}
+      aria-label={open ? "Hide definition" : "Show definition"}
+      className="w-3 shrink-0 text-[10px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+    >
+      {open ? "▾" : "▸"}
+    </button>
+  );
+}
+
+/** A field's definition, choices and, for starter fields, its source. */
+function FieldDetails({ field }: { field: ExtractionField }) {
+  const preset = presetFieldFor(field.label);
+  return (
+    <div className="mt-1 flex flex-col gap-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+      <p>{field.definition?.trim() || "No definition yet. Write one under Edit so every reviewer fills this field the same way."}</p>
+      {field.options.length > 0 && <p>Choices: {field.options.join(", ")}</p>}
+      {preset && (
+        <p>
+          Source: {citeNarrative(refById(preset.source.id), preset.source.where)}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -547,6 +592,7 @@ function FieldInput({
 }) {
   const nr = row?.not_reported ?? false;
   const v = row?.value ?? null;
+  const [showDef, setShowDef] = useState(false);
   const textNow = typeof v === "string" || typeof v === "number" ? String(v) : "";
   const [draft, setDraft] = useState(textNow);
   // Follow the stored value when another study or a save changes it.
@@ -660,12 +706,12 @@ function FieldInput({
   return (
     <div>
       <div className="mb-1 flex items-start justify-between gap-2">
-        <p
-          className="text-[13px] leading-snug text-zinc-700 dark:text-zinc-300"
-          title={field.definition ?? undefined}
-        >
-          {field.label}
-        </p>
+        <div className="flex items-start gap-1">
+          <Caret open={showDef} onClick={() => setShowDef((o) => !o)} />
+          <p className="text-[13px] leading-snug text-zinc-700 dark:text-zinc-300">
+            {field.label}
+          </p>
+        </div>
         <label className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
           <input
             type="checkbox"
@@ -676,6 +722,12 @@ function FieldInput({
           Not reported
         </label>
       </div>
+      {showDef && (
+        <p className="mb-1 pl-4 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+          {field.definition?.trim() ||
+            "No definition yet. An owner can add one under Manage."}
+        </p>
+      )}
       {control}
     </div>
   );
@@ -703,6 +755,14 @@ function ManageFields({
   const [options, setOptions] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const toggleOpen = (id: string) =>
+    setOpenIds((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   function startEdit(f: ExtractionField | "new") {
     setEditing(f);
@@ -785,17 +845,18 @@ function ManageFields({
   }
 
   async function addPreset() {
+    const missing = missingPresetFields(fields).length;
     if (
       fields.length > 0 &&
       !window.confirm(
-        `Add the ${EGOV_PRESET.length} eGovernment fields after your current ${fields.length}?`
+        `Add the ${missing} starter ${missing === 1 ? "field" : "fields"} not yet on the form after your current ${fields.length}?`
       )
     ) {
       return;
     }
     setBusy(true);
     setError(null);
-    const { added, error: insErr } = await insertPreset(project.id, fields.length);
+    const { added, error: insErr } = await insertPreset(project.id, fields);
     setBusy(false);
     if (insErr) return setError(insErr);
     setFields((fs) => [...fs, ...added]);
@@ -914,8 +975,10 @@ function ManageFields({
                 {fields.map((f, i) => (
                   <div
                     key={f.id}
-                    className="flex items-center gap-2 rounded-lg border border-zinc-200 px-2 py-1.5 text-sm dark:border-zinc-800"
+                    className="rounded-lg border border-zinc-200 px-2 py-1.5 text-sm dark:border-zinc-800"
                   >
+                  <div className="flex items-center gap-2">
+                    <Caret open={openIds.has(f.id)} onClick={() => toggleOpen(f.id)} />
                     <span className="flex-1 text-zinc-800 dark:text-zinc-200">
                       {f.label}
                       <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">
@@ -948,18 +1011,24 @@ function ManageFields({
                       Delete
                     </button>
                   </div>
+                  {openIds.has(f.id) && (
+                    <div className="pl-5">
+                      <FieldDetails field={f} />
+                    </div>
+                  )}
+                  </div>
                 ))}
-              </div>
-              <div className="mt-3 flex flex-col gap-1.5">
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                  Add a starter form
-                </p>
-                <PresetButton busy={busy} onClick={addPreset} />
               </div>
               <div className="mt-3">
                 <button onClick={() => startEdit("new")} className={btnSecondarySm}>
                   Add a field
                 </button>
+              </div>
+              <div className="mt-4 flex flex-col gap-1.5">
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Add a starter form
+                </p>
+                <PresetButton existing={fields} busy={busy} onClick={addPreset} />
               </div>
               <div className="mt-4 border-t border-zinc-100 pt-3 dark:border-zinc-800">
                 <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">

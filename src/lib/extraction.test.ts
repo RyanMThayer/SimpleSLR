@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { refById } from "./references";
 import {
-  EGOV_PRESET,
+  STARTER_FORM,
   cohenCategorical,
   extractionAgreement,
   extractionProcessText,
   fleissCategorical,
   formatValue,
+  missingPresetFields,
   studyExtraction,
   studyLabel,
   valueKey,
@@ -88,12 +90,25 @@ describe("value helpers", () => {
     expect(studyLabel("Smith, John", null, "T")).toBe("Smith (n.d.)");
   });
 
-  it("ships a preset whose choice fields have options", () => {
-    for (const f of EGOV_PRESET) {
+  it("skips starter fields already on the form, by name", () => {
+    const left = missingPresetFields([
+      { label: " research METHODS " },
+      { label: "Country" },
+    ]);
+    expect(left.length).toBe(STARTER_FORM.length - 1);
+    expect(left.some((f) => f.label === "Research methods")).toBe(false);
+    expect(missingPresetFields(STARTER_FORM)).toEqual([]);
+  });
+
+  it("reproduces Bandara et al. (2015, Figure 2) whole, plus the K&C notes", () => {
+    expect(STARTER_FORM.length).toBe(15);
+    expect(STARTER_FORM.filter((f) => f.source.id === "bandara2015").length).toBe(14);
+    expect(STARTER_FORM[14].label).toBe("Notes");
+    for (const f of STARTER_FORM) {
       if (f.kind === "single" || f.kind === "multi") {
         expect(f.options?.length).toBeGreaterThan(1);
       }
-      expect(f.definition.length).toBeGreaterThan(0);
+      expect(refById(f.source.id).id).toBe(f.source.id);
     }
   });
 });
