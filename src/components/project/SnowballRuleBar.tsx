@@ -5,12 +5,13 @@ import { createClient } from "@/lib/supabase/client";
 import { btnSecondarySm } from "@/lib/ui";
 import { MAX_ROUNDS, snowballRuleOf, type SnowballRule, type SnowballRuleKind } from "@/lib/snowballRule";
 import type { Project } from "@/lib/types";
+import { citeNarrative, refById } from "@/lib/references";
 import { resyncOpenProject } from "@/components/project/OpenProjectAutoSync";
 
 const RULE_HELP: Record<SnowballRuleKind, string> = {
   fixed: "Search a set number of rounds. 1 round means only the original included studies are snowballed.",
   saturation:
-    "Wohlin (2014): papers included from each round become new seeds, and snowballing ends when a round adds no new included papers.",
+    `${citeNarrative(refById("wohlin2014"))}: papers included from each round become new seeds, and snowballing ends when a round adds no new included papers.`,
   manual: "No automatic end: the team marks snowballing done when it decides to stop.",
 };
 

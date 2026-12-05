@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   REFERENCE_GROUPS,
-  apaAuthors,
-  apaParts,
+  apaAuthorList,
+  apaSegments,
+  citeGroup,
+  citeNarrative,
+  citeParenthetical,
   formatApa,
-  formatReference,
+  referenceLink,
   refById,
 } from "./references";
 
@@ -19,10 +22,10 @@ describe("reference data", () => {
 
   it("gives every reference the fields the page renders", () => {
     for (const r of all) {
-      expect(r.cite.length).toBeGreaterThan(0);
       expect(r.authors.length).toBeGreaterThan(0);
       expect(r.title.length).toBeGreaterThan(0);
-      expect(r.venue.length).toBeGreaterThan(0);
+      if (r.kind !== "report") expect(r.container?.length).toBeGreaterThan(0);
+      for (const a of r.authors) expect(a).toMatch(/^\S.* [A-Z][A-Z-]*$/);
       expect(r.note.length).toBeGreaterThan(0);
       expect(r.year).toBeGreaterThan(1950);
       expect(r.year).toBeLessThanOrEqual(new Date().getFullYear());
@@ -80,61 +83,85 @@ describe("reference data", () => {
       expect(all.some((r) => r.id === dropped)).toBe(false);
     }
   });
-
-  it("formats a reference as one citation line", () => {
-    expect(formatReference(refById("cohen1960"))).toBe(
-      "Cohen J (1960). A coefficient of agreement for nominal scales. Educational and Psychological Measurement 20(1):37–46. doi:10.1177/001316446002000104"
-    );
-  });
 });
 
 describe("APA 7 entries", () => {
-  it("formats authors with initials, particles and hyphens", () => {
-    expect(apaAuthors("Cohen J")).toBe("Cohen, J.");
-    expect(apaAuthors("Kitchenham B, Charters S")).toBe(
+  it("writes author lists with initials, particles, hyphens and a group author", () => {
+    expect(apaAuthorList({ authors: ["Cohen J"] })).toBe("Cohen, J.");
+    expect(apaAuthorList({ authors: ["Kitchenham B", "Charters S"] })).toBe(
       "Kitchenham, B., & Charters, S."
     );
-    expect(apaAuthors("Landis JR, Koch GG")).toBe("Landis, J. R., & Koch, G. G.");
-    expect(apaAuthors("vom Brocke J, Simons A, Niehaves B")).toBe(
+    expect(apaAuthorList({ authors: ["vom Brocke J", "Simons A", "Niehaves B"] })).toBe(
       "vom Brocke, J., Simons, A., & Niehaves, B."
     );
-    expect(apaAuthors("Metzendorf M-I")).toBe("Metzendorf, M.-I.");
-    expect(apaAuthors("Hong QN, Fàbregues S, et al.")).toBe(
-      "Hong, Q. N., Fàbregues, S., et al."
+    expect(apaAuthorList({ authors: ["Metzendorf M-I"] })).toBe("Metzendorf, M.-I.");
+    expect(apaAuthorList(refById("rethlefsen2021"))).toMatch(
+      /Koffel, J\. B\., & PRISMA-S Group$/
     );
   });
 
-  it("splits journal articles into journal, volume, issue and pages", () => {
+  it("lists 19 authors, an ellipsis and the last author past 20 (section 9.8)", () => {
+    const list = apaAuthorList(refById("page2021"));
+    expect(list).toMatch(/^Page, M\. J\., McKenzie, J\. E\.,/);
+    expect(list).toMatch(/McDonald, S\., \. \. \. Moher, D\.$/);
+    expect(list.split("., ").length).toBe(19 + 1);
+  });
+
+  it("formats a journal article with the journal and volume in italics", () => {
     expect(formatApa(refById("cohen1960"))).toBe(
       "Cohen, J. (1960). A coefficient of agreement for nominal scales. Educational and Psychological Measurement, 20(1), 37–46. https://doi.org/10.1177/001316446002000104"
     );
-    expect(apaParts(refById("page2021")).journal).toEqual({
-      name: "BMJ",
-      volume: "372",
-      issue: undefined,
-      pages: "n71",
-    });
+    const italic = apaSegments(refById("cohen1960")).filter((s) => s.italic);
+    expect(italic.map((s) => s.text)).toEqual(["Educational and Psychological Measurement, 20"]);
   });
 
-  it("keeps reports, proceedings and chapters as written, with their URL", () => {
-    const k = apaParts(refById("kitchenham2007"));
-    expect(k.journal).toBeUndefined();
-    expect(k.link).toMatch(/^https:\/\//);
-    expect(apaParts(refById("lefebvre2025")).journal).toBeUndefined();
-    expect(apaParts(refById("vombrocke2009")).journal).toBeUndefined();
+  it("cites PRISMA2020 exactly as its authors ask", () => {
+    expect(formatApa(refById("haddaway2022"))).toBe(
+      "Haddaway, N. R., Page, M. J., Pritchard, C. C., & McGuinness, L. A. (2022). PRISMA2020: An R package and Shiny app for producing PRISMA 2020-compliant flow diagrams, with interactivity for optimised digital transparency and Open Synthesis. Campbell Systematic Reviews, 18, e1230. https://doi.org/10.1002/cl2.1230"
+    );
   });
 
-  it("links every source the Settings cards cite", () => {
-    for (const id of [
-      "kitchenham2007",
-      "lefebvre2025",
-      "waffenschmidt2019",
-      "dyba2008",
-      "hong2018",
-      "wohlin2014",
-    ]) {
-      expect(apaParts(refById(id)).link).toMatch(/^https:\/\//);
+  it("italicizes the report title, the proceedings and the book, not the paper title", () => {
+    const italic = (id: string) =>
+      apaSegments(refById(id)).filter((s) => s.italic).map((s) => s.text);
+    expect(italic("kitchenham2007")).toEqual([
+      "Guidelines for performing systematic literature reviews in software engineering",
+    ]);
+    expect(italic("wohlin2014")[0]).toMatch(/^Proceedings of the 18th/);
+    expect(italic("lefebvre2025")).toEqual([
+      "Cochrane handbook for systematic reviews of interventions",
+    ]);
+    expect(formatApa(refById("lefebvre2025"))).toContain(
+      "In J. P. T. Higgins, J. Thomas, J. Chandler, M. Cumpston, T. Li, M. J. Page, & V. A. Welch (Eds.), Cochrane handbook"
+    );
+    expect(formatApa(refById("fain2025"))).toMatch(/^Fain, J\. A\. \(2025, April 3\)\. How to write/);
+  });
+
+  it("links every entry, DOIs as https://doi.org URLs", () => {
+    for (const r of all) {
+      const link = referenceLink(r);
+      expect(link).toMatch(/^https:\/\//);
+      if (r.doi) expect(link).toBe(`https://doi.org/${r.doi}`);
+      expect(apaSegments(r).at(-1)).toEqual({ text: link, link: true });
     }
+  });
+
+  it("writes in-text citations in APA 7 form", () => {
+    expect(citeParenthetical(refById("wohlin2014"))).toBe("Wohlin, 2014");
+    expect(citeParenthetical(refById("websterwatson2002"))).toBe("Webster & Watson, 2002");
+    expect(citeNarrative(refById("websterwatson2002"))).toBe("Webster and Watson (2002)");
+    expect(citeNarrative(refById("kitchenham2007"), "section 6.3")).toBe(
+      "Kitchenham and Charters (2007, section 6.3)"
+    );
+    expect(citeParenthetical(refById("haddaway2022"))).toBe("Haddaway et al., 2022");
+    expect(citeGroup(["cohen1960", "fleiss1971"])).toBe("(Cohen, 1960; Fleiss, 1971)");
+  });
+
+  it("tells same-year, same-first-author sources apart (section 8.18)", () => {
+    const cites = all.map(citeParenthetical);
+    expect(new Set(cites).size).toBe(cites.length);
+    expect(citeParenthetical(refById("page2021"))).toBe("Page, McKenzie, et al., 2021");
+    expect(citeParenthetical(refById("page2021ee"))).toBe("Page, Moher, et al., 2021");
   });
 });
 

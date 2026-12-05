@@ -1,4 +1,102 @@
-import { apaParts, refById } from "@/lib/references";
+import { Fragment } from "react";
+import {
+  apaSegments,
+  citeNarrative,
+  citeParenthetical,
+  refById,
+  type Reference,
+} from "@/lib/references";
+
+const linkClass =
+  "text-teal-700 underline underline-offset-2 dark:text-teal-400";
+
+/**
+ * One reference as an APA 7 entry: author list, year, title, source in
+ * italics where APA sets it so, and the DOI as a https://doi.org link.
+ * The /references list and every Sources block render entries with
+ * this component, so they always look the same.
+ */
+export function ApaReference({ reference }: { reference: Reference }) {
+  return (
+    <>
+      {apaSegments(reference).map((s, i) =>
+        s.link ? (
+          <a
+            key={i}
+            href={s.text}
+            target="_blank"
+            rel="noreferrer"
+            className={`wrap-anywhere ${linkClass}`}
+          >
+            {s.text}
+          </a>
+        ) : s.italic ? (
+          <i key={i}>{s.text}</i>
+        ) : (
+          <Fragment key={i}>{s.text}</Fragment>
+        )
+      )}
+    </>
+  );
+}
+
+/**
+ * An in-text citation in APA 7 form, each name linked to its entry on
+ * /references. Parenthetical by default: "(Wohlin, 2014; Webster &
+ * Watson, 2002)". With `narrative`: "Wohlin (2014)". Inside buttons,
+ * where links cannot go, use citeGroup() from references.ts instead.
+ */
+export function Cite({
+  ids,
+  narrative = false,
+  projectId,
+  location,
+}: {
+  ids: string[];
+  narrative?: boolean;
+  /** Set inside a project so /references links back to its Report. */
+  projectId?: string;
+  /** Narrative only: the passage cited, e.g. "section 6.3". */
+  location?: string;
+}) {
+  const href = (id: string) =>
+    projectId
+      ? `/references?from=report&project=${projectId}#${id}`
+      : `/references#${id}`;
+  const one = (id: string) => {
+    const r = refById(id);
+    const text = narrative ? citeNarrative(r, location) : citeParenthetical(r);
+    return (
+      <a href={href(id)} className={linkClass}>
+        {text}
+      </a>
+    );
+  };
+  if (narrative) {
+    return (
+      <>
+        {ids.map((id, i) => (
+          <Fragment key={id}>
+            {i > 0 && (i === ids.length - 1 ? " and " : ", ")}
+            {one(id)}
+          </Fragment>
+        ))}
+      </>
+    );
+  }
+  return (
+    <>
+      (
+      {ids.map((id, i) => (
+        <Fragment key={id}>
+          {i > 0 && "; "}
+          {one(id)}
+        </Fragment>
+      ))}
+      )
+    </>
+  );
+}
 
 export type MethodSource = {
   /** Reference id from src/lib/references.ts. */
@@ -27,41 +125,17 @@ export default function MethodSources({
         {sources.length === 1 ? "Source" : "Sources"}
       </p>
       <ul className="mt-0.5 flex flex-col gap-1">
-        {sources.map(({ id, where }) => {
-          const p = apaParts(refById(id));
-          return (
-            <li key={id} className="pl-4 -indent-4">
-              {p.authors} ({p.year}). {p.journal ? p.title : <i>{p.title}</i>}.{" "}
-              {p.journal ? (
-                <>
-                  <i>
-                    {p.journal.name}, {p.journal.volume}
-                  </i>
-                  {p.journal.issue && `(${p.journal.issue})`}
-                  {p.journal.pages && `, ${p.journal.pages}`}.
-                </>
-              ) : (
-                <>{p.venue}.</>
-              )}{" "}
-              {p.link && (
-                <a
-                  href={p.link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="break-all text-teal-700 underline underline-offset-2 dark:text-teal-400"
-                >
-                  {p.link}
-                </a>
-              )}
-              {where && (
-                <span className="text-zinc-500 dark:text-zinc-400">
-                  {" "}
-                  ({where})
-                </span>
-              )}
-            </li>
-          );
-        })}
+        {sources.map(({ id, where }) => (
+          <li key={id} className="pl-4 -indent-4">
+            <ApaReference reference={refById(id)} />
+            {where && (
+              <span className="text-zinc-500 dark:text-zinc-400">
+                {" "}
+                ({where})
+              </span>
+            )}
+          </li>
+        ))}
       </ul>
     </div>
   );

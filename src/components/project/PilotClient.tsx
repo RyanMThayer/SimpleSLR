@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Cite } from "@/components/MethodSources";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Decision, ExclusionReason, Profile, Project } from "@/lib/types";
@@ -298,7 +299,7 @@ export default function PilotClient({
       <p className={`${lead} mb-6 max-w-3xl`}>
         All reviewers screen the same random sample independently. Decisions
         are compared to calibrate the eligibility criteria before full
-        screening (Kitchenham and Charters 2007). Pilot decisions are not
+        screening <Cite ids={["kitchenham2007"]} />. Pilot decisions are not
         carried into the main screening or the PRISMA counts.
       </p>
       <PilotSources className="mb-6 max-w-3xl" />

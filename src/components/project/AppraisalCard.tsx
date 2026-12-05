@@ -11,7 +11,7 @@ import {
   VERDICT_ORDER,
   type AppraisalPreset,
 } from "@/lib/appraisal";
-import { refById } from "@/lib/references";
+import { citeGroup } from "@/lib/references";
 import type {
   AppraisalJudgment,
   AppraisalNote,
@@ -373,7 +373,7 @@ export default function AppraisalCard({
               <span className="block font-medium">{p.name}</span>
               <span className="block text-zinc-500 dark:text-zinc-400">
                 {p.questions.length} questions ·{" "}
-                {p.refIds.map((id) => refById(id).cite).join(", ")}
+                {citeGroup(p.refIds)}
               </span>
             </button>
           ))}
@@ -522,8 +522,7 @@ export default function AppraisalCard({
                       {p.name} ({p.questions.length} questions)
                     </span>
                     <span className="block text-zinc-500 dark:text-zinc-400">
-                      {p.summary} Cite{" "}
-                      {p.refIds.map((id) => refById(id).cite).join(" and ")}.
+                      {p.summary} Cite {citeGroup(p.refIds)}.
                     </span>
                   </button>
                 ))}

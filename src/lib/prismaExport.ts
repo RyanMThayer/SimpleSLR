@@ -14,6 +14,7 @@ import {
   type Box,
   type Diagram,
 } from "./prismaLayout";
+import { apaSegments, citeNarrative, refById } from "./references";
 
 /** The records behind one box, listed when a reader clicks it. */
 export type BoxRecord = {
@@ -94,6 +95,25 @@ export function diagramSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${d.width} ${d.height}" width="${d.width}" height="${d.height}" style="max-width:100%;height:auto;background:#ffffff"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="${LINE_INK}"/></marker></defs>${arrows}${boxes}</svg>`;
 }
 
+/** The APA 7 entries the export cites, linked, as on /references. */
+function methodReferences(): string {
+  const items = ["page2021", "haddaway2022"]
+    .map((id) =>
+      apaSegments(refById(id))
+        .map((seg) =>
+          seg.link
+            ? `<a href="${esc(seg.text)}">${esc(seg.text)}</a>`
+            : seg.italic
+              ? `<i>${esc(seg.text)}</i>`
+              : esc(seg.text)
+        )
+        .join("")
+    )
+    .map((html) => `<p class="ref">${html}</p>`)
+    .join("");
+  return `<h2>References</h2>${items}`;
+}
+
 function recordLine(r: BoxRecord): string {
   const who = r.authors ? `${esc(r.authors)}` : "";
   const year = r.year ? ` (${r.year})` : "";
@@ -147,14 +167,16 @@ p.meta{color:#52525b;font-size:13px;margin:0 0 16px}
 ol{padding-left:22px;font-size:13px}
 li{margin:0 0 6px}
 .note{color:#52525b}
+p.ref{font-size:13px;margin:0 0 6px;padding-left:24px;text-indent:-24px}
 a{color:#1e3a5f}
 </style>
 </head>
 <body>
 <h1>${esc(opts.title)}</h1>
-<p class="meta">PRISMA 2020 flow diagram, exported ${esc(opts.date)}. Hover over a box for its description; click a box to list its records or open its linked page. Diagram format after Page et al. (2021) and Haddaway et al. (2022), <a href="https://doi.org/10.1002/cl2.1230">https://doi.org/10.1002/cl2.1230</a>.</p>
+<p class="meta">PRISMA 2020 flow diagram, exported ${esc(opts.date)}. Hover over a box for its description; click a box to list its records or open its linked page. Diagram format after ${esc(citeNarrative(refById("page2021")))} and ${esc(citeNarrative(refById("haddaway2022")))}.</p>
 ${svg}
 ${sections}
+${methodReferences()}
 <script>
 (function(){
   var open=null;
