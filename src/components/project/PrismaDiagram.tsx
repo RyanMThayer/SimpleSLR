@@ -8,7 +8,14 @@
 
 import type { RecordRow } from "@/lib/types";
 import type { BoxLinks } from "@/lib/prismaFlow";
-import type { Diagram } from "@/lib/prismaLayout";
+import {
+  FONT_SIZE,
+  PRISMA_COLORS,
+  boxStyle,
+  boxText,
+  cornerRadius,
+  type Diagram,
+} from "@/lib/prismaLayout";
 import { tooltipFor } from "@/lib/prismaExport";
 
 export default function PrismaDiagram({
@@ -45,7 +52,7 @@ export default function PrismaDiagram({
           refY="4"
           orient="auto"
         >
-          <path d="M0,0 L8,4 L0,8 z" fill="#3f3f46" />
+          <path d="M0,0 L8,4 L0,8 z" fill="#000000" />
         </marker>
       </defs>
       {arrows.map((pts, i) => (
@@ -54,8 +61,8 @@ export default function PrismaDiagram({
           d={pts
             .map(([x, y], pi) => `${pi === 0 ? "M" : "L"} ${x} ${y}`)
             .join(" ")}
-          stroke="#3f3f46"
-          strokeWidth="1.4"
+          stroke="#000000"
+          strokeWidth="1"
           fill="none"
           markerEnd="url(#arrow)"
         />
@@ -88,45 +95,30 @@ export default function PrismaDiagram({
               y={b.y}
               width={b.w}
               height={b.h}
-              rx="6"
-              fill={b.header ? "#f4f4f5" : "#fafafa"}
-              stroke={b.header ? "none" : "#3f3f46"}
-              strokeWidth={selected && selected === b.key ? 2.4 : 1.2}
+              rx={cornerRadius(b)}
+              fill={boxStyle(b.kind).fill}
+              stroke={
+                selected && selected === b.key
+                  ? PRISMA_COLORS.ink
+                  : (boxStyle(b.kind).stroke ?? "none")
+              }
+              strokeWidth={selected && selected === b.key ? 2.4 : 1}
             />
-            {b.vertical ? (
+            {boxText(b).map((t, li) => (
               <text
-                x={b.x + b.w / 2}
-                y={b.y + b.h / 2}
-                transform={`rotate(-90 ${b.x + b.w / 2} ${b.y + b.h / 2})`}
+                key={li}
+                x={t.x}
+                y={t.y}
+                transform={t.rotate ? `rotate(-90 ${t.x} ${t.y})` : undefined}
                 textAnchor="middle"
-                dominantBaseline="central"
-                fontWeight={600}
+                dominantBaseline={t.rotate ? "central" : undefined}
                 fontFamily="Helvetica, Arial, sans-serif"
-                fontSize="12.5"
-                fill="#18181b"
+                fontSize={FONT_SIZE}
+                fill={PRISMA_COLORS.ink}
               >
-                {b.lines[0]}
+                {t.text}
               </text>
-            ) : (
-              b.lines.map((line, li) => (
-                <text
-                  key={li}
-                  x={b.header ? b.x + b.w / 2 : b.x + 10}
-                  y={
-                    b.header
-                      ? b.y + b.h / 2 + 4.5
-                      : b.y + 10 + (li + 1) * 16 - 4
-                  }
-                  textAnchor={b.header ? "middle" : "start"}
-                  fontWeight={b.header ? 600 : 400}
-                  fontFamily="Helvetica, Arial, sans-serif"
-                  fontSize="12.5"
-                  fill="#18181b"
-                >
-                  {line}
-                </text>
-              ))
-            )}
+            ))}
           </g>
         );
       })}

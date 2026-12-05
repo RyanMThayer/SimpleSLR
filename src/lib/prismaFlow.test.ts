@@ -112,7 +112,7 @@ describe("diagram layout", () => {
 
   it("keeps boxes from overlapping", () => {
     const d = layoutDiagram({ ...base, citations: 3, otherSought: 1, previous: { studies: 2, reports: 2 } });
-    const boxes = d.boxes.filter((b) => !b.header);
+    const boxes = d.boxes.filter((b) => !b.kind.startsWith("title"));
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i];

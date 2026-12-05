@@ -6,7 +6,54 @@
  * left, databases and registers in the middle, other methods on the
  * right; a review update's previous studies join the new studies in a
  * "Total studies" box below them.
+ *
+ * Colors and shapes are the package's defaults (PRISMA_flowdiagram.R):
+ * a Goldenrod1 title over the databases column, Gainsboro titles and
+ * filled boxes for the previous studies and other methods columns,
+ * black-bordered white boxes for the main flow, and LightSteelBlue2
+ * stage labels on the left. Graphviz X11 color names, as hex.
  */
+
+export const PRISMA_COLORS = {
+  title: "#ffc125", // Goldenrod1
+  grey: "#dcdcdc", // Gainsboro
+  stage: "#bcd2ee", // LightSteelBlue2
+  ink: "#000000",
+  paper: "#ffffff",
+} as const;
+
+/**
+ * main: white with a black border; grey: Gainsboro, no border;
+ * titleMain / titleGrey: rounded column titles; stage: the rotated
+ * Identification / Screening / Included labels.
+ */
+export type BoxKind = "main" | "grey" | "titleMain" | "titleGrey" | "stage";
+
+export function boxStyle(kind: BoxKind): {
+  fill: string;
+  stroke: string | null;
+  /** Corner radius as a share of the shorter side (0 = square). */
+  round: number;
+} {
+  switch (kind) {
+    case "main":
+      return { fill: PRISMA_COLORS.paper, stroke: PRISMA_COLORS.ink, round: 0 };
+    case "grey":
+      return { fill: PRISMA_COLORS.grey, stroke: null, round: 0 };
+    case "titleMain":
+      return { fill: PRISMA_COLORS.title, stroke: null, round: 0.5 };
+    case "titleGrey":
+      return { fill: PRISMA_COLORS.grey, stroke: null, round: 0.5 };
+    case "stage":
+      return { fill: PRISMA_COLORS.stage, stroke: null, round: 0.5 };
+  }
+}
+
+/** Corner radius in diagram units. */
+export function cornerRadius(b: Box): number {
+  const r = boxStyle(b.kind).round;
+  return Math.min(r * Math.min(b.w, b.h), 20);
+}
 
 import {
   databaseTotal,
@@ -25,10 +72,7 @@ export type Box = {
   w: number;
   h: number;
   lines: string[];
-  /** Render as a column header: shaded, centered, no border. */
-  header?: boolean;
-  /** Rotated stage band label (Identification / Screening / Included). */
-  vertical?: boolean;
+  kind: BoxKind;
   /** PRISMA2020 data name of the box, for links, hover text and lists. */
   key?: string;
 };
@@ -38,12 +82,14 @@ export type Arrow = [number, number][];
 
 export type Diagram = { boxes: Box[]; arrows: Arrow[]; width: number; height: number };
 
-const LINE = 16;
+/** Text size and line height, in diagram units. */
+export const FONT_SIZE = 14;
+const LINE = 18;
 const PAD = 10;
 const GAP = 26;
-const LANE_X = 14;
-const LANE_W = 26;
-const HEAD_H = 30;
+const LANE_X = 16;
+const LANE_W = 30;
+const HEAD_H = 36;
 const TOP = 16;
 const MAX_LIST = 12;
 
@@ -66,12 +112,18 @@ export function wrapLine(line: string, maxChars: number): string[] {
 
 type Unplaced = Omit<Box, "y">;
 
-function mkBox(x: number, w: number, lines: string[], key?: string): Unplaced {
+function mkBox(
+  x: number,
+  w: number,
+  lines: string[],
+  key?: string,
+  kind: BoxKind = "main"
+): Unplaced {
   // Word-wrap to the box width so long reason labels or source names
   // can never spill into a neighboring column.
-  const maxChars = Math.max(12, Math.floor((w - PAD * 2) / 6.6));
+  const maxChars = Math.max(12, Math.floor((w - PAD * 2) / (FONT_SIZE * 0.47)));
   const wrapped = lines.flatMap((l) => wrapLine(l, maxChars));
-  return { x, w, h: wrapped.length * LINE + PAD * 2, lines: wrapped, key };
+  return { x, w, h: wrapped.length * LINE + PAD * 2, lines: wrapped, key, kind };
 }
 
 /** Itemized lines under a total, capped so a box stays readable. */
@@ -88,8 +140,9 @@ function listLines(items: { label: string; n: number }[], more: string): string[
  */
 function reportsExcludedLines(reasons: { label: string; count: number }[], total: number): string[] {
   if (total === 0) return ["Reports excluded (n = 0)"];
+  // As the package prints it: the reasons carry the counts.
   return [
-    `Reports excluded (n = ${total}):`,
+    "Reports excluded:",
     ...listLines(
       reasons.map((r) => ({ label: r.label, n: r.count })),
       "and more reasons"
@@ -114,31 +167,34 @@ function stageBands(
     w: LANE_W,
     h: bottom - top,
     lines: [label],
-    header: true,
-    vertical: true,
+    kind: "stage",
   });
   return [
     mk("Identification", identTop, identBottom),
-    mk("Screening", identBottom + 8, screenBottom),
-    mk("Included", screenBottom + 8, inclBottom),
+    mk("Screening", identBottom + GAP, screenBottom),
+    mk("Included", screenBottom + GAP, inclBottom),
   ];
 }
 
 export function layoutDiagram(f: FlowInput): Diagram {
   const prev = f.previous;
   const other = hasOtherArm(f);
-  // Widths shrink as columns are added so the diagram stays printable.
-  const cols = 1 + (other ? 1 : 0) + (prev ? 0.75 : 0);
-  const MAIN_W = cols > 1 ? 300 : 330;
-  const SIDE_W = cols > 1 ? 240 : 300;
-  const SPACE = cols > 1 ? 36 : 50;
+  // As in the package, every box in a diagram has the same width; the
+  // gap inside a column pair is about a third of a box, the gap
+  // between columns about a sixth. Boxes narrow as columns are added
+  // so the diagram stays printable.
+  const multi = Boolean(other || prev);
+  const MAIN_W = multi ? 250 : 320;
+  const SIDE_W = MAIN_W;
+  const SPACE = multi ? 80 : 100;
+  const COL_GAP = multi ? 40 : 50;
 
-  let x = LANE_X + LANE_W + 14;
+  let x = LANE_X + LANE_W + 24;
   let PREV_X = 0;
-  const PREV_W = 220;
+  const PREV_W = MAIN_W;
   if (prev) {
     PREV_X = x;
-    x += PREV_W + SPACE;
+    x += PREV_W + COL_GAP;
   }
   const MAIN_X = x;
   const S1_X = MAIN_X + MAIN_W + SPACE;
@@ -146,7 +202,7 @@ export function layoutDiagram(f: FlowInput): Diagram {
   let OTH_X = 0;
   let S2_X = 0;
   if (other) {
-    OTH_X = x + SPACE;
+    OTH_X = x + COL_GAP;
     S2_X = OTH_X + MAIN_W + SPACE;
     x = S2_X + SIDE_W;
   }
@@ -160,11 +216,11 @@ export function layoutDiagram(f: FlowInput): Diagram {
       w: S1_X + SIDE_W - MAIN_X,
       h: HEAD_H,
       lines: [`Identification of ${newWord}studies via databases and registers`],
-      header: true,
+      kind: "titleMain",
     },
   ];
   if (prev) {
-    headers.push({ x: PREV_X, y: TOP, w: PREV_W, h: HEAD_H, lines: ["Previous studies"], header: true });
+    headers.push({ x: PREV_X, y: TOP, w: PREV_W, h: HEAD_H, lines: ["Previous studies"], kind: "titleGrey" });
   }
   if (other) {
     headers.push({
@@ -173,7 +229,7 @@ export function layoutDiagram(f: FlowInput): Diagram {
       w: S2_X + SIDE_W - OTH_X,
       h: HEAD_H,
       lines: [`Identification of ${newWord}studies via other methods`],
-      header: true,
+      kind: "titleGrey",
     });
   }
 
@@ -202,7 +258,7 @@ export function layoutDiagram(f: FlowInput): Diagram {
       SIDE_W,
       [
         "Records removed before screening:",
-        `Duplicate records removed (n = ${f.duplicates})`,
+        `Duplicate records (n = ${f.duplicates})`,
         `Records marked as ineligible by automation tools (n = ${f.automation})`,
         `Records removed for other reasons (n = ${f.otherReasons})`,
       ],
@@ -219,7 +275,8 @@ export function layoutDiagram(f: FlowInput): Diagram {
           "",
           `Reports of studies included in previous version of review (n = ${prev.reports})`,
         ],
-        "previous_studies"
+        "previous_studies",
+        "grey"
       )
     );
   }
@@ -234,7 +291,8 @@ export function layoutDiagram(f: FlowInput): Diagram {
           `Organizations (n = ${f.organizations})`,
           `Citation searching (n = ${f.citations})`,
         ],
-        "website_results"
+        "website_results",
+        "grey"
       )
     );
   }
@@ -249,30 +307,34 @@ export function layoutDiagram(f: FlowInput): Diagram {
   ];
   if (other) {
     soughtRow.push(
-      mkBox(OTH_X, MAIN_W, ["Reports sought for retrieval", `(n = ${f.otherSought})`], "other_sought_reports"),
-      mkBox(S2_X, SIDE_W, ["Reports not retrieved", `(n = ${f.otherNotRetrieved})`], "other_notretrieved_reports")
+      mkBox(OTH_X, MAIN_W, ["Reports sought for retrieval", `(n = ${f.otherSought})`], "other_sought_reports", "grey"),
+      mkBox(S2_X, SIDE_W, ["Reports not retrieved", `(n = ${f.otherNotRetrieved})`], "other_notretrieved_reports", "grey")
     );
     assessedRow.push(
-      mkBox(OTH_X, MAIN_W, ["Reports assessed for eligibility", `(n = ${f.otherAssessed})`], "other_assessed"),
-      mkBox(S2_X, SIDE_W, reportsExcludedLines(f.otherExcluded, otherExcludedTotal(f)), "other_excluded")
+      mkBox(OTH_X, MAIN_W, ["Reports assessed for eligibility", `(n = ${f.otherAssessed})`], "other_assessed", "grey"),
+      mkBox(S2_X, SIDE_W, reportsExcludedLines(f.otherExcluded, otherExcludedTotal(f)), "other_excluded", "grey")
     );
   }
 
   // Without a previous version, the new studies are all studies.
   const incLines = prev
     ? [
-        `New studies included in review (n = ${f.newStudies})`,
-        `Reports of new included studies (n = ${f.newReports})`,
+        "New studies included in review",
+        `(n = ${f.newStudies})`,
+        "Reports of new included studies",
+        `(n = ${f.newReports})`,
       ]
     : [
-        `Studies included in review (n = ${f.newStudies})`,
-        `Reports of included studies (n = ${f.newReports})`,
+        "Studies included in review",
+        `(n = ${f.newStudies})`,
+        "Reports of included studies",
+        `(n = ${f.newReports})`,
       ];
   const rows: Unplaced[][] = [
     identRow,
     [
-      mkBox(MAIN_X, MAIN_W, [`Records screened (n = ${f.screened})`], "records_screened"),
-      mkBox(S1_X, SIDE_W, [`Records excluded (n = ${f.screenedExcluded})`], "records_excluded"),
+      mkBox(MAIN_X, MAIN_W, ["Records screened", `(n = ${f.screened})`], "records_screened"),
+      mkBox(S1_X, SIDE_W, ["Records excluded", `(n = ${f.screenedExcluded})`], "records_excluded"),
     ],
     soughtRow,
     assessedRow,
@@ -284,10 +346,13 @@ export function layoutDiagram(f: FlowInput): Diagram {
         MAIN_X,
         MAIN_W,
         [
-          `Total studies included in review (n = ${totalStudies(f)})`,
-          `Reports of total included studies (n = ${totalReports(f)})`,
+          "Total studies included in review",
+          `(n = ${totalStudies(f)})`,
+          "Reports of total included studies",
+          `(n = ${totalReports(f)})`,
         ],
-        "total_studies"
+        "total_studies",
+        "grey"
       ),
     ]);
   }
@@ -296,11 +361,13 @@ export function layoutDiagram(f: FlowInput): Diagram {
   // nothing can overlap; boxes are vertically centered within a row.
   const placed: Box[][] = [];
   let y = TOP + HEAD_H + 18;
-  for (const row of rows) {
+  rows.forEach((row, i) => {
     const rowH = Math.max(...row.map((b) => b.h));
     placed.push(row.map((b) => ({ ...b, y: y + (rowH - b.h) / 2 })));
-    y += rowH + GAP;
-  }
+    // The package leaves double spacing between the stages
+    // (identification to screening, eligibility to included).
+    y += rowH + (i === 0 || i === 3 ? GAP * 2 : GAP);
+  });
   const height = y - GAP + 20;
 
   const at = (row: number, bx: number): Box | undefined =>
@@ -341,7 +408,9 @@ export function layoutDiagram(f: FlowInput): Diagram {
   }
 
   const identBottom = Math.max(...placed[0].map((b) => b.y + b.h));
-  const bands = stageBands(TOP, identBottom, placed[4][0].y - GAP / 2, height - 20);
+  const screenBottom = Math.max(...placed[3].map((b) => b.y + b.h));
+  const inclBottom = Math.max(...placed[placed.length - 1].map((b) => b.y + b.h));
+  const bands = stageBands(TOP, identBottom, screenBottom, inclBottom);
 
   return {
     boxes: [...headers, ...bands, ...placed.flat()],
@@ -349,4 +418,18 @@ export function layoutDiagram(f: FlowInput): Diagram {
     width,
     height,
   };
+}
+
+/**
+ * Where each line of a box's text sits: centered, as in the package.
+ * Stage labels are one line rotated 90 degrees counterclockwise around
+ * the band's center.
+ */
+export function boxText(b: Box): { x: number; y: number; text: string; rotate: boolean }[] {
+  const cx = b.x + b.w / 2;
+  if (b.kind === "stage") {
+    return [{ x: cx, y: b.y + b.h / 2, text: b.lines[0], rotate: true }];
+  }
+  const top = b.y + (b.h - b.lines.length * LINE) / 2;
+  return b.lines.map((text, i) => ({ x: cx, y: top + (i + 1) * LINE - 5, text, rotate: false }));
 }
