@@ -4,9 +4,10 @@ import { useEffect, useRef } from "react";
 
 /**
  * Keeps every view of the review protocol in step. The research
- * questions, search setup, criteria, exclusion reasons and highlight
- * keywords can be edited in two places (where they are used, and in
- * Settings > Review protocol), but there is only one copy of the data.
+ * questions, search setup, criteria and exclusion reasons can be edited
+ * in two places (where they are used, and in Settings > Review
+ * protocol), but there is only one copy of the data. Highlight keywords
+ * live only in the screening room and use the same sync between tabs.
  * After a save, the editor announces which part changed; every other
  * open view of that part, in this tab or another tab, reloads it from
  * the database. Views also reload when the window regains focus, which
