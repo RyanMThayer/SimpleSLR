@@ -74,7 +74,7 @@ import {
   type BoxLinks,
   type FlowInput,
 } from "@/lib/prismaFlow";
-import { layoutDiagram } from "@/lib/prismaLayout";
+import { FONT_SIZE, boxStyle, cornerRadius, layoutDiagram } from "@/lib/prismaLayout";
 import { diagramPdf, interactiveHtml, type BoxLists } from "@/lib/prismaExport";
 import PrismaDiagram, {
   BOX_LIST_HEADINGS,
@@ -1033,7 +1033,7 @@ export default function PrismaClient({ project }: { project: Project }) {
     const X = (px: number) => margin + (px / 96) * scale;
     const Y = (px: number) => margin + (px / 96) * scale;
     const S = (px: number) => (px / 96) * scale;
-    const fontSize = Math.max(6, Math.round(12.5 * 0.75 * scale * 10) / 10);
+    const fontSize = Math.max(6, Math.round(FONT_SIZE * 0.75 * scale * 10) / 10);
 
     for (const pts of arrows) {
       for (let i = 0; i < pts.length - 1; i++) {
@@ -1047,8 +1047,8 @@ export default function PrismaClient({ project }: { project: Project }) {
           flipH: x2 < x1,
           flipV: y2 < y1,
           line: {
-            color: "3F3F46",
-            width: 1,
+            color: "000000",
+            width: 0.75,
             // Arrowhead only on the final segment of a polyline.
             endArrowType: i === pts.length - 2 ? "triangle" : "none",
           },
@@ -1056,7 +1056,12 @@ export default function PrismaClient({ project }: { project: Project }) {
       }
     }
     for (const b of boxes) {
-      if (b.vertical) {
+      const st = boxStyle(b.kind);
+      const hex = (c: string) => c.replace("#", "").toUpperCase();
+      // Pill shapes for the titles and stage labels, as in PRISMA2020.
+      const shape = st.round > 0 ? "roundRect" : "rect";
+      const rectRadius = st.round > 0 ? S(cornerRadius(b)) : undefined;
+      if (b.kind === "stage") {
         // Rotated stage band: swap width and height around the center.
         const cx = X(b.x) + S(b.w) / 2;
         const cy = Y(b.y) + S(b.h) / 2;
@@ -1066,12 +1071,12 @@ export default function PrismaClient({ project }: { project: Project }) {
           w: S(b.h),
           h: S(b.w),
           rotate: 270,
-          shape: "rect",
-          fill: { color: "F4F4F5" },
+          shape,
+          rectRadius,
+          fill: { color: hex(st.fill) },
           line: { type: "none" },
           fontSize,
-          bold: true,
-          color: "18181B",
+          color: "000000",
           align: "center",
           valign: "middle",
           fontFace: "Helvetica",
@@ -1083,14 +1088,14 @@ export default function PrismaClient({ project }: { project: Project }) {
         y: Y(b.y),
         w: S(b.w),
         h: S(b.h),
-        shape: "rect",
-        fill: { color: b.header ? "F4F4F5" : "FAFAFA" },
-        line: b.header ? { type: "none" } : { color: "3F3F46", width: 1 },
+        shape,
+        rectRadius,
+        fill: { color: hex(st.fill) },
+        line: st.stroke ? { color: hex(st.stroke), width: 0.75 } : { type: "none" },
         fontSize,
-        bold: Boolean(b.header),
-        color: "18181B",
-        align: b.header ? "center" : "left",
-        valign: b.header ? "middle" : "top",
+        color: "000000",
+        align: "center",
+        valign: "middle",
         fontFace: "Helvetica",
         margin: 3,
       });

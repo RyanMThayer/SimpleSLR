@@ -5,7 +5,15 @@
  */
 
 import { defaultTooltip, type BoxLinks } from "./prismaFlow";
-import type { Box, Diagram } from "./prismaLayout";
+import {
+  FONT_SIZE,
+  PRISMA_COLORS,
+  boxStyle,
+  boxText,
+  cornerRadius,
+  type Box,
+  type Diagram,
+} from "./prismaLayout";
 import { apaSegments, citeNarrative, refById } from "./references";
 
 /** The records behind one box, listed when a reader clicks it. */
@@ -19,10 +27,8 @@ export type BoxRecord = {
 };
 export type BoxLists = Record<string, { heading: string; records: BoxRecord[] }>;
 
-const INK = "#18181b";
-const LINE_INK = "#3f3f46";
-const FILL = "#fafafa";
-const HEAD_FILL = "#f4f4f5";
+const INK = PRISMA_COLORS.ink;
+const LINE_INK = PRISMA_COLORS.ink;
 const FONT = "Helvetica, Arial, sans-serif";
 
 function esc(s: string): string {
@@ -43,18 +49,13 @@ function arrowPath(pts: [number, number][]): string {
 }
 
 function boxSvg(b: Box): string {
-  const rect = `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="6" fill="${b.header ? HEAD_FILL : FILL}" stroke="${b.header ? "none" : LINE_INK}" stroke-width="1.2"/>`;
-  if (b.vertical) {
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
-    return `${rect}<text x="${cx}" y="${cy}" transform="rotate(-90 ${cx} ${cy})" text-anchor="middle" dominant-baseline="central" font-weight="600" font-family="${FONT}" font-size="12.5" fill="${INK}">${esc(b.lines[0])}</text>`;
-  }
-  const texts = b.lines
-    .map((line, li) => {
-      const x = b.header ? b.x + b.w / 2 : b.x + 10;
-      const y = b.header ? b.y + b.h / 2 + 4.5 : b.y + 10 + (li + 1) * 16 - 4;
-      return `<text x="${x}" y="${y}" text-anchor="${b.header ? "middle" : "start"}" font-weight="${b.header ? 600 : 400}" font-family="${FONT}" font-size="12.5" fill="${INK}">${esc(line)}</text>`;
-    })
+  const st = boxStyle(b.kind);
+  const rect = `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${cornerRadius(b)}" fill="${st.fill}" stroke="${st.stroke ?? "none"}" stroke-width="1"/>`;
+  const texts = boxText(b)
+    .map(
+      (t) =>
+        `<text x="${t.x}" y="${t.y}"${t.rotate ? ` transform="rotate(-90 ${t.x} ${t.y})" dominant-baseline="central"` : ""} text-anchor="middle" font-family="${FONT}" font-size="${FONT_SIZE}" fill="${INK}">${esc(t.text)}</text>`
+    )
     .join("");
   return rect + texts;
 }
@@ -72,7 +73,7 @@ export function diagramSvg(
   const arrows = d.arrows
     .map(
       (pts) =>
-        `<path d="${arrowPath(pts)}" stroke="${LINE_INK}" stroke-width="1.4" fill="none" marker-end="url(#arrow)"/>`
+        `<path d="${arrowPath(pts)}" stroke="${LINE_INK}" stroke-width="1" fill="none" marker-end="url(#arrow)"/>`
     )
     .join("");
   const boxes = d.boxes
@@ -162,7 +163,7 @@ h1{font-size:20px;margin:0 0 4px}
 h2{font-size:16px;margin:24px 0 8px}
 p.meta{color:#52525b;font-size:13px;margin:0 0 16px}
 .box{cursor:pointer}
-.box:hover rect,.box:focus rect,.box.on rect{stroke-width:2.4}
+.box:hover rect,.box:focus rect,.box.on rect{stroke:#000;stroke-width:2.4}
 ol{padding-left:22px;font-size:13px}
 li{margin:0 0 6px}
 .note{color:#52525b}
@@ -224,9 +225,44 @@ function pdfText(s: string): string {
 
 const n2 = (v: number) => (Math.round(v * 100) / 100).toString();
 
-/** Approximate Helvetica width, for centering header text. */
+/** Helvetica advance widths (per 1000 em) for ASCII; others use 556. */
+const HELV: Record<string, number> = Object.fromEntries(
+  [
+    [" ", 278], ["!", 278], ["(", 333], [")", 333], [",", 278], ["-", 333], [".", 278], ["/", 278], [":", 278], [";", 278], ["=", 584], ["'", 191], ["&", 667],
+    ...[..."0123456789"].map((c) => [c, 556]),
+    ...[..."abcdeghnopqu"].map((c) => [c, 556]),
+    ["f", 278], ["i", 222], ["j", 222], ["k", 500], ["l", 222], ["m", 833], ["r", 333], ["s", 500], ["t", 278], ["v", 500], ["w", 722], ["x", 500], ["y", 500], ["z", 500],
+    ["A", 667], ["B", 667], ["C", 722], ["D", 722], ["E", 667], ["F", 611], ["G", 778], ["H", 722], ["I", 278], ["J", 500], ["K", 667], ["L", 556], ["M", 833], ["N", 722], ["O", 778], ["P", 667], ["Q", 778], ["R", 722], ["S", 667], ["T", 611], ["U", 722], ["V", 667], ["W", 944], ["X", 667], ["Y", 667], ["Z", 611],
+  ] as [string, number][]
+);
+
+/** Helvetica width of a string, for centering. */
 function textWidth(s: string, size: number): number {
-  return s.length * size * 0.5;
+  let w = 0;
+  for (const ch of s) w += HELV[ch] ?? 556;
+  return (w / 1000) * size;
+}
+
+/** A rectangle path with corner radius r (PDF user space, y up). */
+function roundedRect(x: string, y: string, w: number, h: number, r: number): string {
+  const x0 = parseFloat(x);
+  const y0 = parseFloat(y);
+  if (r <= 0) return `${x} ${y} ${n2(w)} ${n2(h)} re`;
+  const c = r * 0.5523;
+  const x1 = x0 + w;
+  const y1 = y0 + h;
+  return [
+    `${n2(x0 + r)} ${n2(y0)} m`,
+    `${n2(x1 - r)} ${n2(y0)} l`,
+    `${n2(x1 - r + c)} ${n2(y0)} ${n2(x1)} ${n2(y0 + r - c)} ${n2(x1)} ${n2(y0 + r)} c`,
+    `${n2(x1)} ${n2(y1 - r)} l`,
+    `${n2(x1)} ${n2(y1 - r + c)} ${n2(x1 - r + c)} ${n2(y1)} ${n2(x1 - r)} ${n2(y1)} c`,
+    `${n2(x0 + r)} ${n2(y1)} l`,
+    `${n2(x0 + r - c)} ${n2(y1)} ${n2(x0)} ${n2(y1 - r + c)} ${n2(x0)} ${n2(y1 - r)} c`,
+    `${n2(x0)} ${n2(y0 + r)} l`,
+    `${n2(x0)} ${n2(y0 + r - c)} ${n2(x0 + r - c)} ${n2(y0)} ${n2(x0 + r)} ${n2(y0)} c`,
+    "h",
+  ].join(" ");
 }
 
 export function diagramPdf(d: Diagram): Uint8Array {
@@ -236,39 +272,34 @@ export function diagramPdf(d: Diagram): Uint8Array {
   const H = d.height * k;
   const X = (x: number) => n2(x * k);
   const Y = (y: number) => n2(H - y * k);
-  const fs = 12.5 * k;
-  const ops: string[] = ["1 w", "0.247 0.247 0.275 RG"];
+  const fs = FONT_SIZE * k;
+  const ops: string[] = ["0.75 w", "0 0 0 RG"];
+  const rgb = (hex: string) =>
+    [1, 3, 5].map((i) => n2(parseInt(hex.slice(i, i + 2), 16) / 255)).join(" ");
 
   for (const b of d.boxes) {
-    const fill = b.header ? "0.957 0.957 0.961" : "0.98 0.98 0.98";
-    ops.push(`${fill} rg`);
-    ops.push(`${X(b.x)} ${Y(b.y + b.h)} ${n2(b.w * k)} ${n2(b.h * k)} re ${b.header ? "f" : "B"}`);
-    ops.push("0.094 0.094 0.106 rg");
-    if (b.vertical) {
-      const cx = (b.x + b.w / 2) * k;
-      const cy = H - (b.y + b.h / 2) * k;
-      const tw = textWidth(b.lines[0], fs);
-      // Rotate 90 degrees counterclockwise around the band's center.
-      ops.push(
-        `BT /F2 ${n2(fs)} Tf 0 1 -1 0 ${n2(cx + fs * 0.35)} ${n2(cy - tw / 2)} Tm (${pdfText(b.lines[0])}) Tj ET`
-      );
-      continue;
-    }
-    b.lines.forEach((line, li) => {
-      if (!line) return;
-      if (b.header) {
-        const tw = textWidth(line, fs);
+    const st = boxStyle(b.kind);
+    ops.push(`${rgb(st.fill)} rg`);
+    ops.push(roundedRect(X(b.x), Y(b.y + b.h), b.w * k, b.h * k, cornerRadius(b) * k) + (st.stroke ? " B" : " f"));
+    ops.push("0 0 0 rg");
+    for (const t of boxText(b)) {
+      if (!t.text) continue;
+      const tw = textWidth(t.text, fs);
+      if (t.rotate) {
+        // Rotated 90 degrees counterclockwise around the band's center.
+        const cx = t.x * k;
+        const cy = H - t.y * k;
         ops.push(
-          `BT /F2 ${n2(fs)} Tf ${n2((b.x + b.w / 2) * k - tw / 2)} ${Y(b.y + b.h / 2 + 4.5)} Td (${pdfText(line)}) Tj ET`
+          `BT /F1 ${n2(fs)} Tf 0 1 -1 0 ${n2(cx + fs * 0.35)} ${n2(cy - tw / 2)} Tm (${pdfText(t.text)}) Tj ET`
         );
       } else {
         ops.push(
-          `BT /F1 ${n2(fs)} Tf ${X(b.x + 10)} ${Y(b.y + 10 + (li + 1) * 16 - 4)} Td (${pdfText(line)}) Tj ET`
+          `BT /F1 ${n2(fs)} Tf ${n2(t.x * k - tw / 2)} ${Y(t.y)} Td (${pdfText(t.text)}) Tj ET`
         );
       }
-    });
+    }
   }
-  ops.push("0.247 0.247 0.275 rg", "1.05 w");
+  ops.push("0 0 0 rg", "0.75 w");
   for (const pts of d.arrows) {
     ops.push(pts.map(([x, y], i) => `${X(x)} ${Y(y)} ${i === 0 ? "m" : "l"}`).join(" ") + " S");
     const [x1, y1] = pts[pts.length - 2];

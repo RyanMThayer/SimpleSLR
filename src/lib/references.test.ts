@@ -164,3 +164,11 @@ describe("APA 7 entries", () => {
     expect(citeParenthetical(refById("page2021ee"))).toBe("Page, Moher, et al., 2021");
   });
 });
+
+describe("PRISMA2020 citation", () => {
+  it("matches the authors' requested citation exactly", () => {
+    expect(formatApa(refById("haddaway2022"))).toBe(
+      "Haddaway, N. R., Page, M. J., Pritchard, C. C., & McGuinness, L. A. (2022). PRISMA2020: An R package and Shiny app for producing PRISMA 2020-compliant flow diagrams, with interactivity for optimised digital transparency and Open Synthesis. Campbell Systematic Reviews, 18, e1230. https://doi.org/10.1002/cl2.1230"
+    );
+  });
+});
