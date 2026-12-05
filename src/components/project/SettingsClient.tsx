@@ -516,12 +516,22 @@ export default function SettingsClient({
                 <p className={lead}>
                   The exclusion criteria are the exclusion reasons: each one
                   is an exclude button and hotkey in the screening room, and
-                  the reasons the PRISMA diagram counts at full text.
+                  the reasons the PRISMA diagram counts at full text. A new
+                  review starts with four reasons drawn from the research
+                  question and the practical criteria of language, date of
+                  publication and research design. Papers whose full text
+                  cannot be obtained are not excluded but marked not
+                  retrieved, which PRISMA reports separately.
                 </p>
                 <EligibilityCriteria
                   projectId={project.id}
                   initialInclusion={project.inclusion_criteria}
                   isOwner={isOwner}
+                />
+                <MethodSources
+                  sources={[
+                    { id: "kitchenham2007", where: "Sections 6.2.1 and 6.2.2" },
+                  ]}
                 />
               </div>
             </ProtocolGroup>
