@@ -4,7 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import ApiKeysCard from "@/components/project/ApiKeysCard";
 import TeamCard from "@/components/project/TeamCard";
-import type { Project } from "@/lib/types";
+import type { ExtractionMode, Project } from "@/lib/types";
+import { MODE_LABELS } from "@/lib/extraction";
 import { aiEnabled } from "@/lib/projectSettings";
 import AiTransparency from "@/components/project/AiTransparency";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
@@ -112,6 +113,15 @@ export default function SettingsClient({
   const [appraisalMsg, setAppraisalMsg] = useState<string | null>(null);
 
   // Pilot screening round: on/off and sample size (migration 0038).
+  const [extractionOn, setExtractionOn] = useState(
+    project.extraction_enabled === true
+  );
+  const [extractionMode, setExtractionMode] = useState<ExtractionMode>(
+    project.extraction_mode ?? "single"
+  );
+  const [savingExtraction, setSavingExtraction] = useState(false);
+  const [extractionMsg, setExtractionMsg] = useState<string | null>(null);
+
   const [pilotOn, setPilotOn] = useState(project.pilot_enabled === true);
   const [pilotSize, setPilotSize] = useState(
     project.pilot_size ?? DEFAULT_PILOT_SIZE
@@ -236,6 +246,36 @@ export default function SettingsClient({
     }
     resyncOpenProject(project.id);
     setAppraisalMsg(done);
+  }
+
+  async function saveExtraction(
+    patch: { extraction_enabled?: boolean; extraction_mode?: ExtractionMode },
+    done: string
+  ) {
+    setSavingExtraction(true);
+    setExtractionMsg(null);
+    setError(null);
+    const supabase = createClient();
+    const { error: upErr } = await supabase
+      .from("projects")
+      .update(patch)
+      .eq("id", project.id);
+    setSavingExtraction(false);
+    if (upErr) {
+      setError(
+        upErr.message.includes("extraction_")
+          ? "Run supabase/migrations/0044_extraction.sql in the Supabase SQL Editor first, then save again."
+          : upErr.message
+      );
+      return;
+    }
+    if (patch.extraction_enabled !== undefined) {
+      setExtractionOn(patch.extraction_enabled);
+    }
+    if (patch.extraction_mode !== undefined) {
+      setExtractionMode(patch.extraction_mode);
+    }
+    setExtractionMsg(done);
   }
 
   async function save() {
@@ -729,6 +769,84 @@ export default function SettingsClient({
             </div>
 
             <div className={panel}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className={h2}>Data extraction</h2>
+                  <p className={lead}>
+                    Record the characteristics of each included study on
+                    a form the team defines.
+                  </p>
+                </div>
+                <Switch
+                  on={extractionOn}
+                  label="Data extraction"
+                  disabled={savingExtraction || !isOwner}
+                  onClick={() =>
+                    saveExtraction(
+                      { extraction_enabled: !extractionOn },
+                      extractionOn
+                        ? "Data extraction turned off. Recorded values are kept."
+                        : "Data extraction turned on. Open the reading room to set up the form."
+                    )
+                  }
+                />
+              </div>
+              {extractionOn && (
+                <div className="border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                  <label className={labelCls}>
+                    Who extracts
+                    <select
+                      value={extractionMode}
+                      onChange={(e) =>
+                        saveExtraction(
+                          { extraction_mode: e.target.value as ExtractionMode },
+                          "Saved. The reading room and Report follow the new mode on next load."
+                        )
+                      }
+                      disabled={savingExtraction || !isOwner}
+                      className={inputCls}
+                    >
+                      {(Object.keys(MODE_LABELS) as ExtractionMode[]).map((m) => (
+                        <option key={m} value={m}>
+                          {MODE_LABELS[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className={`${hint} mt-2`}>
+                    {extractionMode === "single"
+                      ? "One reviewer fills in the form for each study."
+                      : extractionMode === "checker"
+                        ? "One reviewer extracts and a second reviewer checks; the checker's changes are logged as corrections."
+                        : "Two or more reviewers extract on their own and cannot see each other's values until they finish; the team then agrees on a consensus value for each disagreement."}
+                  </p>
+                </div>
+              )}
+              <More>
+                Owners set up the form in the reading room, starting from
+                an eGovernment and IS form (country, government level,
+                unit of analysis, research method, theory, technology or
+                service, key findings) or from scratch. Each field has a
+                definition so that reviewers fill it the same way. Pilot
+                the form on a few studies, adjust it, and mark the pilot
+                finished. The Report shows a characteristics table of the
+                included studies with a CSV export, lists the fields as
+                data items, and describes the process, including
+                agreement between independent extractors. Turning
+                extraction off hides it everywhere but keeps any values
+                already recorded.
+              </More>
+              <MethodSources
+                sources={[
+                  { id: "kitchenham2007", where: "Section 6.4" },
+                  { id: "page2021", where: "items 9, 10 and 17" },
+                  { id: "bandara2015", where: "the starter form" },
+                ]}
+              />
+              {extractionMsg && <span className={ok}>{extractionMsg}</span>}
+            </div>
+
+            <div className={panel}>
               <div>
                 <h2 className={h2}>Snowballing</h2>
                 <p className={lead}>
@@ -819,7 +937,7 @@ export default function SettingsClient({
 const SECTIONS = [
   { id: "protocol", label: "Review protocol", blurb: "Questions, search, criteria" },
   { id: "team", label: "Team", blurb: "Members, roles, schedule" },
-  { id: "screening", label: "Screening", blurb: "Pilot, reviewers, appraisal" },
+  { id: "screening", label: "Screening", blurb: "Pilot, reviewers, appraisal, extraction" },
   { id: "ai", label: "AI", blurb: "Settings, prompts, disclosure" },
   { id: "integrations", label: "Integrations", blurb: "OpenProject, Zotero, Mendeley" },
 ] as const;

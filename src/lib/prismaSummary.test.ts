@@ -188,6 +188,56 @@ describe("buildPrismaFactSheet", () => {
     expect(row.value).toContain("unanimous votes");
   });
 
+  it("adds extraction to Items 9, 10b and 17 in checklist order", () => {
+    const without = buildPrismaFactSheet(input());
+    expect(without.some((s) => s.item === "Item 10b")).toBe(false);
+
+    const withEx = buildPrismaFactSheet(
+      input({
+        extraction: {
+          summary: {
+            mode: "checker",
+            fields: 1,
+            extracted: 4,
+            included: 5,
+            checked: 3,
+            pilotStudies: 2,
+            corrections: 1,
+            resolutions: 0,
+            agreement: null,
+          },
+          fields: [
+            {
+              id: "f1",
+              label: "Government level",
+              definition: "Level studied.",
+              kind: "single",
+              options: ["National", "Local"],
+            },
+          ],
+        },
+        appraisal: {
+          instrument: null,
+          independent: false,
+          questionCount: 5,
+          appraised: 4,
+          included: 5,
+        },
+      })
+    );
+    const items = withEx.map((s) => s.item);
+    expect(items.indexOf("Item 9")).toBeLessThan(items.indexOf("Item 10b"));
+    expect(items.indexOf("Item 10b")).toBeLessThan(items.indexOf("Item 11"));
+    expect(items.indexOf("Item 16a")).toBeLessThan(items.indexOf("Item 17"));
+    expect(items.indexOf("Item 17")).toBeLessThan(items.indexOf("Item 24"));
+    const dc = withEx.find((s) => s.item === "Item 9")!.rows[0];
+    expect(dc.label).toBe("Data extraction");
+    expect(dc.value).toContain("second reviewer checked it");
+    expect(dc.value).toContain("piloted on 2 studies");
+    const items10 = withEx.find((s) => s.item === "Item 10b")!.rows;
+    expect(items10[0].value).toBe("Level studied. (one choice: National, Local)");
+  });
+
   it("adds the Item 11 appraisal section only when the review appraised", () => {
     const without = buildPrismaFactSheet(input());
     expect(without.some((s) => s.item === "Item 11")).toBe(false);

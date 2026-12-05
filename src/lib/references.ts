@@ -145,7 +145,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         issue: "2",
         pages: "xiii–xxiii",
         url: "https://aisel.aisnet.org/misq/vol26/iss2/3",
-        note: "Source of the concept matrix used on the Synthesize page, and of backward and forward citation searching.",
+        note: "Source of the concept matrix used on the Synthesize page, and of backward and forward citation searching. Its unit-of-analysis dimension (p. xvii) is a field of the starter data extraction form.",
       },
       {
         id: "vombrocke2009",
@@ -163,6 +163,22 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         publisher: "Association for Information Systems",
         url: "https://aisel.aisnet.org/ecis2009/161/",
         note: "Argues that the literature search should be documented so that it can be reconstructed; basis for logging and exporting each search.",
+      },
+      {
+        id: "bandara2015",
+        kind: "article",
+        authors: [
+          "Bandara W", "Furtmueller E", "Gorbacheva E", "Miskon S",
+          "Beekhuyzen J",
+        ],
+        year: 2015,
+        title:
+          "Achieving rigor in literature reviews: Insights from qualitative data analysis and tool-support",
+        container: "Communications of the Association for Information Systems",
+        volume: "37",
+        pages: "Article 8",
+        doi: "10.17705/1CAIS.03708",
+        note: "Treats an IS literature review as qualitative analysis of the papers as data. Its pre-coding scheme of research methods, theories and study contexts (p. 167) shapes the starter data extraction form, and its call for coding checks between at least two researchers (p. 165) backs independent dual extraction.",
       },
     ],
   },
@@ -282,7 +298,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
     ],
   },
   {
-    title: "Quality appraisal",
+    title: "Quality appraisal and data extraction",
     refs: [
       {
         id: "kitchenham2007",
@@ -294,7 +310,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         titleNote: "Version 2.3; EBSE Technical Report EBSE-2007-01",
         publisher: "Keele University and Durham University",
         url: "https://legacyfileshare.elsevier.com/promis_misc/525444systematicreviewsguide.pdf",
-        note: "The SLR guideline used across software engineering and IS. Quality appraisal follows its section 6.3: a quality checklist per study, answered Yes / Partly / No and scored 1 / 0.5 / 0, used to interpret and weigh findings rather than to change which studies were selected. The pilot screening round follows sections 6.2.1 and 6.2.3: pilot the inclusion and exclusion criteria so they can be reliably interpreted, and measure agreement between reviewers with Cohen's kappa.",
+        note: "The SLR guideline used across software engineering and IS. Quality appraisal follows its section 6.3: a quality checklist per study, answered Yes / Partly / No and scored 1 / 0.5 / 0, used to interpret and weigh findings rather than to change which studies were selected. The pilot screening round follows sections 6.2.1 and 6.2.3: pilot the inclusion and exclusion criteria so they can be reliably interpreted, and measure agreement between reviewers with Cohen's kappa. Data extraction follows section 6.4: a form designed around the review questions and piloted on a sample of studies, extraction by one reviewer, by an extractor and a checker, or independently by two or more reviewers with disagreements resolved by consensus and recorded, and the extracted data tabulated (section 6.5.1).",
       },
       {
         id: "dyba2008",
