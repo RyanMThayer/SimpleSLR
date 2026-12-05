@@ -49,7 +49,7 @@ export default function ScheduleEditor({
       supabase.from("openproject_links").select("project_id").eq("project_id", project.id).maybeSingle(),
     ]);
     if (d.error && /stage_deadlines/.test(d.error.message)) {
-      setError("Stage due dates need migration 0039_schedule_calendar.sql. Run it in the Supabase SQL Editor first.");
+      setError("Stage due dates need migration 0041_schedule_calendar.sql. Run it in the Supabase SQL Editor first.");
     }
     setRows((d.data as StageDeadlineRow[] | null) ?? []);
     setMembers((m.data ?? []) as unknown as ProjectMember[]);

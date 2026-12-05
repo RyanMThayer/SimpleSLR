@@ -24,6 +24,7 @@ import type {
   Project,
   ProjectDatabase,
   SearchConfig,
+  SourceType,
 } from "@/lib/types";
 
 const inputCls =
@@ -601,7 +602,35 @@ export default function DiscoveryClient({
                         </button>
                       </div>
 
-                      <div className="mb-3 grid gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]">
+                      <div
+                        className={`mb-3 grid gap-3 ${
+                          "source_type" in db
+                            ? "sm:grid-cols-[minmax(0,9rem)_minmax(0,14rem)_1fr]"
+                            : "sm:grid-cols-[minmax(0,14rem)_1fr]"
+                        }`}
+                      >
+                        {/* PRISMA 2020 source type (0041); hidden until
+                            the migration adds the column. */}
+                        {"source_type" in db && (
+                          <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                            Source type
+                            <select
+                              className={`${inputCls} py-1`}
+                              value={db.source_type ?? "database"}
+                              onChange={(e) =>
+                                updateDb(db.id, {
+                                  source_type: e.target.value as SourceType,
+                                })
+                              }
+                              title="Where the PRISMA 2020 flow diagram counts this source: databases and registers in the main column, websites and organizations under other methods"
+                            >
+                              <option value="database">Database</option>
+                              <option value="register">Register</option>
+                              <option value="website">Website</option>
+                              <option value="organization">Organization</option>
+                            </select>
+                          </label>
+                        )}
                         <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                           Platform / interface
                           <input

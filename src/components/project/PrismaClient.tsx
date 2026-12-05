@@ -67,6 +67,7 @@ import type {
   RecordRow,
   ScreeningDecision,
   ScreeningResolution,
+  SourceType,
 } from "@/lib/types";
 import {
   VERDICT_SCORE,
@@ -77,6 +78,18 @@ import {
   verdictGlyph,
 } from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
+import {
+  parsePrisma2020Csv,
+  toPrisma2020Csv,
+  type BoxLinks,
+  type FlowInput,
+} from "@/lib/prismaFlow";
+import { layoutDiagram } from "@/lib/prismaLayout";
+import { diagramPdf, interactiveHtml, type BoxLists } from "@/lib/prismaExport";
+import PrismaDiagram, {
+  BOX_LIST_HEADINGS,
+  BoxRecordList,
+} from "@/components/project/PrismaDiagram";
 import { snowballStatus } from "@/lib/openproject/progress";
 import { ruleMethodsText, snowballProgress, snowballRuleOf, type SnowballCounts } from "@/lib/snowballRule";
 
@@ -219,7 +232,15 @@ type ArmCounts = {
   ftExcluded: number;
   ftExcludedByReason: { label: string; count: number }[];
   ftIncluded: number;
+  /** Source types (migration 0041): registers sit in the databases arm,
+   * websites and organizations in the other methods arm. */
+  registers: number;
+  websites: number;
+  organizations: number;
 };
+
+/** Records behind a clickable diagram box, keyed by PRISMA2020 name. */
+type BoxRecordRefs = Record<string, { id: string; note?: string | null }[]>;
 
 type Counts = {
   identified: number;
@@ -241,6 +262,9 @@ type Counts = {
   ftUndecided: number;
   taRecordIds: Set<string>;
   ftRecordIds: Set<string>;
+  /** Identified records per database or register, for the diagram. */
+  identBySource: { name: string; type: SourceType; n: number }[];
+  boxRecords: BoxRecordRefs;
 };
 
 async function fetchPaged<T>(
@@ -268,8 +292,37 @@ function computeCounts(d: Data): Counts {
   const backwardBatchIds = new Set(
     d.batches.filter((b) => b.origin === "snowball_backward").map((b) => b.id)
   );
-  const isSnow = (r: RecordRow) =>
-    Boolean(r.batch_id && snowballBatchIds.has(r.batch_id));
+  // Source type per batch (0041): websites and organizations belong
+  // to the other methods arm with citation searching.
+  const dbById = new Map(d.databases.map((x) => [x.id, x]));
+  const batchById = new Map(d.batches.map((b) => [b.id, b]));
+  const typeOf = (r: RecordRow): SourceType | "citation" => {
+    if (r.batch_id && snowballBatchIds.has(r.batch_id)) return "citation";
+    const b = r.batch_id ? batchById.get(r.batch_id) : undefined;
+    const src = b?.database_id ? dbById.get(b.database_id) : undefined;
+    return src?.source_type ?? "database";
+  };
+  const isSnow = (r: RecordRow) => {
+    const t = typeOf(r);
+    return t === "citation" || t === "website" || t === "organization";
+  };
+  const sourceName = (r: RecordRow): string => {
+    const b = r.batch_id ? batchById.get(r.batch_id) : undefined;
+    if (!b) return "Unlinked imports";
+    return b.database_id
+      ? (dbById.get(b.database_id)?.name ?? "Removed database")
+      : (b.source_label ?? "Unlinked imports");
+  };
+  const identBySource = new Map<string, { type: SourceType; n: number }>();
+  const boxRecords: BoxRecordRefs = {
+    duplicates: [],
+    records_excluded: [],
+    dbr_notretrieved_reports: [],
+    dbr_excluded: [],
+    other_notretrieved_reports: [],
+    other_excluded: [],
+    new_studies: [],
+  };
 
   const mkArm = (): ArmCounts => ({
     identified: 0,
@@ -285,6 +338,9 @@ function computeCounts(d: Data): Counts {
     ftExcluded: 0,
     ftExcludedByReason: [],
     ftIncluded: 0,
+    registers: 0,
+    websites: 0,
+    organizations: 0,
   });
   const db = mkArm();
   const other = mkArm();
@@ -299,19 +355,32 @@ function computeCounts(d: Data): Counts {
   const taRecordIds = new Set<string>();
   for (const r of d.records) {
     const arm = isSnow(r) ? other : db;
+    const type = typeOf(r);
     arm.identified++;
-    if (arm === other) {
+    if (type === "citation") {
       if (r.batch_id && backwardBatchIds.has(r.batch_id)) arm.backward++;
       else arm.forward++;
+    } else if (type === "website") arm.websites++;
+    else if (type === "organization") arm.organizations++;
+    else {
+      if (type === "register") arm.registers++;
+      const name = sourceName(r);
+      const e = identBySource.get(name) ?? { type, n: 0 };
+      e.n++;
+      identBySource.set(name, e);
     }
     if (r.status === "duplicate") {
       arm.duplicates++;
+      if (arm === db) boxRecords.duplicates.push({ id: r.id, note: "Duplicate record" });
       continue;
     }
     if (r.status === "prescreen_excluded") {
       // PRISMA 2020: "records marked as ineligible by automation
       // tools", removed before screening.
       arm.autoExcluded++;
+      if (arm === db) {
+        boxRecords.duplicates.push({ id: r.id, note: "Marked as ineligible by automation tool" });
+      }
       continue;
     }
     arm.screened++;
@@ -323,6 +392,7 @@ function computeCounts(d: Data): Counts {
     if (o === "excluded") {
       taExcluded++;
       arm.taExcluded++;
+      if (arm === db) boxRecords.records_excluded.push({ id: r.id });
     } else if (o === "included") {
       taIncluded++;
       arm.sought++;
@@ -346,6 +416,7 @@ function computeCounts(d: Data): Counts {
     if (rec?.retrieval_status === "not_retrieved") {
       notRetrieved++;
       arm.notRetrieved++;
+      boxRecords[arm === other ? "other_notretrieved_reports" : "dbr_notretrieved_reports"].push({ id });
       continue;
     }
     const decs = ftMap.get(id) ?? [];
@@ -363,10 +434,12 @@ function computeCounts(d: Data): Counts {
         ? (reasonLabel.get(withReason.reason_id) ?? "Removed reason")
         : "No reason recorded";
       reasonCounts.set(label, (reasonCounts.get(label) ?? 0) + 1);
+      boxRecords[arm === other ? "other_excluded" : "dbr_excluded"].push({ id, note: label });
     } else if (o === "included") {
       ftIncluded++;
       arm.ftIncluded++;
       ftRecordIds.add(id);
+      boxRecords.new_studies.push({ id });
     } else {
       ftUndecided++;
     }
@@ -380,7 +453,6 @@ function computeCounts(d: Data): Counts {
   db.ftExcludedByReason = toSorted(dbReasonCounts);
   other.ftExcludedByReason = toSorted(otherReasonCounts);
 
-  const dbById = new Map(d.databases.map((x) => [x.id, x]));
   const perSourceMap = new Map<
     string,
     { imported: number; rawHits: number | null; snowball: boolean }
@@ -428,458 +500,49 @@ function computeCounts(d: Data): Counts {
     ftUndecided,
     taRecordIds,
     ftRecordIds,
+    identBySource: [...identBySource.entries()].map(([name, v]) => ({ name, ...v })),
+    boxRecords,
   };
 }
 
-// ----------------------------------------------------------------------
-// SVG diagram
-// ----------------------------------------------------------------------
-
-type Box = {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  lines: string[];
-  /** Render as a column header: shaded, centered, no border. */
-  header?: boolean;
-  /** Rotated stage band label (Identification / Screening / Included). */
-  vertical?: boolean;
-};
-
-/** Polyline points; the arrowhead sits on the final point. */
-type Arrow = [number, number][];
-
-type Diagram = { boxes: Box[]; arrows: Arrow[]; width: number; height: number };
-
-const LINE = 16;
-const PAD = 10;
-const GAP = 26;
-const LANE_X = 14;
-const LANE_W = 26;
-
-function wrapLine(line: string, maxChars: number): string[] {
-  if (line.length <= maxChars) return [line];
-  const words = line.split(" ");
-  const out: string[] = [];
-  let cur = "";
-  for (const word of words) {
-    if (cur && (cur + " " + word).length > maxChars) {
-      out.push(cur);
-      cur = word;
-    } else {
-      cur = cur ? `${cur} ${word}` : word;
-    }
-  }
-  if (cur) out.push(cur);
-  return out;
-}
-
-function mkBox(x: number, w: number, lines: string[]): Omit<Box, "y"> {
-  // Word-wrap to the box width so long reason labels or source names
-  // can never spill into a neighboring column.
-  const maxChars = Math.max(12, Math.floor((w - PAD * 2) / 6.6));
-  const wrapped = lines.flatMap((l) => wrapLine(l, maxChars));
-  return { x, w, h: wrapped.length * LINE + PAD * 2, lines: wrapped };
-}
-
-/**
- * The "Reports excluded" side box. A genuine zero reads as an explicit
- * n = 0 rather than a placeholder: all full text reports passing, or
- * none reaching the stage at all, are real reportable outcomes.
- */
-function reportsExcludedLines(arm: ArmCounts): string[] {
-  if (arm.ftExcluded === 0) return ["Reports excluded (n = 0)"];
-  const lines = arm.ftExcludedByReason
-    .slice(0, 12)
-    .map((r) => `${r.label} (n = ${r.count})`);
-  if (arm.ftExcludedByReason.length > 12) lines.push("and more reasons");
-  return [`Reports excluded (n = ${arm.ftExcluded}):`, ...lines];
-}
-
-function sourceLines(c: Counts): string[] {
-  const dbSources = c.perSource.filter((s) => !s.snowball);
-  const lines = dbSources.slice(0, 6).map((s) => `${s.name} (n = ${s.imported})`);
-  if (dbSources.length > 6) lines.push("and more sources");
-  return lines;
-}
-
-/**
- * Row engine: each row is placed with a height that accounts for EVERY
- * box in it (side boxes included), so nothing can overlap; boxes are
- * vertically centered within their row.
- */
-type RowBoxes = Omit<Box, "y">[];
-
-function placeRows(
-  rows: RowBoxes[],
-  startY: number
-): { placed: Box[][]; y: number } {
-  const placed: Box[][] = [];
-  let y = startY;
-  for (const row of rows) {
-    const rowH = Math.max(...row.map((b) => b.h));
-    placed.push(row.map((b) => ({ ...b, y: y + (rowH - b.h) / 2 })));
-    y += rowH + GAP;
-  }
-  return { placed, y };
-}
-
-function midX(b: Box): number {
-  return b.x + b.w / 2;
-}
-
-/** Vertical stage bands on the far left, PRISMA 2020 style. */
-function stageBands(
-  identTop: number,
-  identBottom: number,
-  screenBottom: number,
-  inclBottom: number
-): Box[] {
-  const mk = (label: string, top: number, bottom: number): Box => ({
-    x: LANE_X,
-    y: top,
-    w: LANE_W,
-    h: bottom - top,
-    lines: [label],
-    header: true,
-    vertical: true,
-  });
-  return [
-    mk("Identification", identTop, identBottom),
-    mk("Screening", identBottom + 8, screenBottom),
-    mk("Included", screenBottom + 8, inclBottom),
-  ];
-}
-
-function layoutDiagram(c: Counts): Diagram {
-  return c.other.identified > 0 ? layoutTwoArms(c) : layoutSingleArm(c);
-}
-
-/** PRISMA 2020, databases and registers only. */
-function layoutSingleArm(c: Counts): Diagram {
-  const MAIN_X = LANE_X + LANE_W + 14;
-  const MAIN_W = 330;
-  const SIDE_X = MAIN_X + MAIN_W + 50;
-  const SIDE_W = 300;
-  const width = SIDE_X + SIDE_W + 20;
-
-  const HEAD_H = 30;
-  const headerTop = 16;
-  const header: Box = {
-    x: MAIN_X,
-    y: headerTop,
-    w: SIDE_X + SIDE_W - MAIN_X,
-    h: HEAD_H,
-    lines: ["Identification of studies via databases and registers"],
-    header: true,
-  };
-
-  const rows: RowBoxes[] = [
-    [
-      mkBox(MAIN_X, MAIN_W, [
-        "Records identified from:",
-        `Databases (n = ${c.db.identified})`,
-        ...sourceLines(c),
-      ]),
-      mkBox(SIDE_X, SIDE_W, [
-        "Records removed before screening:",
-        `Duplicate records removed (n = ${c.db.duplicates})`,
-        `Records marked as ineligible by automation tools (n = ${c.db.autoExcluded})`,
-      ]),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, [`Records screened (n = ${c.db.screened})`]),
-      mkBox(SIDE_X, SIDE_W, [`Records excluded (n = ${c.db.taExcluded})`]),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, ["Reports sought for retrieval", `(n = ${c.db.sought})`]),
-      mkBox(SIDE_X, SIDE_W, ["Reports not retrieved", `(n = ${c.db.notRetrieved})`]),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, ["Reports assessed for eligibility", `(n = ${c.db.assessed})`]),
-      mkBox(SIDE_X, SIDE_W, reportsExcludedLines(c.db)),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, [
-        `Studies included in review (n = ${c.db.ftIncluded})`,
-        `Reports of included studies (n = ${c.db.ftIncluded})`,
-      ]),
-    ],
-  ];
-  const { placed, y } = placeRows(rows, headerTop + HEAD_H + 18);
-  const height = y - GAP + 20;
-
-  const mains = placed.map((row) => row[0]);
-  const arrows: Arrow[] = [];
-  for (let i = 0; i < mains.length - 1; i++) {
-    arrows.push([
-      [midX(mains[i]), mains[i].y + mains[i].h],
-      [midX(mains[i + 1]), mains[i + 1].y],
-    ]);
-  }
-  for (let i = 0; i < 4; i++) {
-    const side = placed[i][1];
-    arrows.push([
-      [MAIN_X + MAIN_W, side.y + side.h / 2],
-      [side.x, side.y + side.h / 2],
-    ]);
-  }
-
-  const bands = stageBands(
-    headerTop,
-    Math.max(...placed[0].map((b) => b.y + b.h)),
-    placed[4][0].y - GAP / 2,
-    height - 20
-  );
-
+/** The diagram's counts, in the PRISMA2020 template's terms. */
+function flowInput(c: Counts, project: Project): FlowInput {
+  const prevStudies = project.previous_studies ?? 0;
   return {
-    boxes: [header, ...bands, ...placed.flat()],
-    arrows,
-    width,
-    height,
+    previous:
+      prevStudies > 0
+        ? { studies: prevStudies, reports: project.previous_reports ?? prevStudies }
+        : null,
+    databases: c.identBySource
+      .filter((s) => s.type !== "register")
+      .map((s) => ({ name: s.name, n: s.n })),
+    registers: c.identBySource
+      .filter((s) => s.type === "register")
+      .map((s) => ({ name: s.name, n: s.n })),
+    duplicates: c.db.duplicates,
+    automation: c.db.autoExcluded,
+    // SimpleSLR removes records before screening only as duplicates or
+    // by the AI prescreen.
+    otherReasons: 0,
+    screened: c.db.screened,
+    screenedExcluded: c.db.taExcluded,
+    dbSought: c.db.sought,
+    dbNotRetrieved: c.db.notRetrieved,
+    dbAssessed: c.db.assessed,
+    dbExcluded: c.db.ftExcludedByReason,
+    websites: c.other.websites,
+    organizations: c.other.organizations,
+    citations: c.other.backward + c.other.forward,
+    otherSought: c.other.sought,
+    otherNotRetrieved: c.other.notRetrieved,
+    otherAssessed: c.other.assessed,
+    otherExcluded: c.other.ftExcludedByReason,
+    // Each record is one report of one study: SimpleSLR does not link
+    // several reports to one study.
+    newStudies: c.ftIncluded,
+    newReports: c.ftIncluded,
   };
 }
-
-/**
- * PRISMA 2020 two column template: databases and registers on the
- * left, other methods (citation searching) on the right. Per the
- * template, the other methods column has no screening or duplicate
- * boxes: identified records go straight to retrieval.
- */
-function layoutTwoArms(c: Counts): Diagram {
-  const MAIN_X = LANE_X + LANE_W + 14;
-  const MAIN_W = 300;
-  const S1_X = MAIN_X + MAIN_W + 36;
-  const S1_W = 240;
-  const OTH_X = S1_X + S1_W + 36;
-  const OTH_W = 300;
-  const S2_X = OTH_X + OTH_W + 36;
-  const S2_W = 240;
-  const width = S2_X + S2_W + 20;
-
-  const HEAD_H = 30;
-  const headerTop = 16;
-  const headers: Box[] = [
-    {
-      x: MAIN_X,
-      y: headerTop,
-      w: S1_X + S1_W - MAIN_X,
-      h: HEAD_H,
-      lines: ["Identification of studies via databases and registers"],
-      header: true,
-    },
-    {
-      x: OTH_X,
-      y: headerTop,
-      w: S2_X + S2_W - OTH_X,
-      h: HEAD_H,
-      lines: ["Identification of studies via other methods"],
-      header: true,
-    },
-  ];
-
-  // Row composition; positions in each row are found by x lane below.
-  const rows: RowBoxes[] = [
-    [
-      mkBox(MAIN_X, MAIN_W, [
-        "Records identified from:",
-        `Databases (n = ${c.db.identified})`,
-        ...sourceLines(c),
-      ]),
-      mkBox(S1_X, S1_W, [
-        "Records removed before screening:",
-        `Duplicate records removed (n = ${c.db.duplicates})`,
-        `Records marked as ineligible by automation tools (n = ${c.db.autoExcluded})`,
-      ]),
-      mkBox(OTH_X, OTH_W, [
-        "Records identified from:",
-        `Citation searching (n = ${c.other.identified})`,
-      ]),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, [`Records screened (n = ${c.db.screened})`]),
-      mkBox(S1_X, S1_W, [`Records excluded (n = ${c.db.taExcluded})`]),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, ["Reports sought for retrieval", `(n = ${c.db.sought})`]),
-      mkBox(S1_X, S1_W, ["Reports not retrieved", `(n = ${c.db.notRetrieved})`]),
-      mkBox(OTH_X, OTH_W, ["Reports sought for retrieval", `(n = ${c.other.sought})`]),
-      mkBox(S2_X, S2_W, ["Reports not retrieved", `(n = ${c.other.notRetrieved})`]),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, ["Reports assessed for eligibility", `(n = ${c.db.assessed})`]),
-      mkBox(S1_X, S1_W, reportsExcludedLines(c.db)),
-      mkBox(OTH_X, OTH_W, ["Reports assessed for eligibility", `(n = ${c.other.assessed})`]),
-      mkBox(S2_X, S2_W, reportsExcludedLines(c.other)),
-    ],
-    [
-      mkBox(MAIN_X, MAIN_W, [
-        `Studies included in review (n = ${c.db.ftIncluded + c.other.ftIncluded})`,
-        `Reports of included studies (n = ${c.db.ftIncluded + c.other.ftIncluded})`,
-      ]),
-    ],
-  ];
-  const { placed, y } = placeRows(rows, headerTop + HEAD_H + 18);
-  const height = y - GAP + 20;
-
-  const at = (row: number, x: number): Box | undefined =>
-    placed[row].find((b) => b.x === x);
-  const arrows: Arrow[] = [];
-  const chain = (boxes: (Box | undefined)[]) => {
-    for (let i = 0; i < boxes.length - 1; i++) {
-      const a = boxes[i];
-      const b = boxes[i + 1];
-      if (a && b) {
-        arrows.push([
-          [midX(a), a.y + a.h],
-          [midX(b), b.y],
-        ]);
-      }
-    }
-  };
-  chain([at(0, MAIN_X), at(1, MAIN_X), at(2, MAIN_X), at(3, MAIN_X), at(4, MAIN_X)]);
-  chain([at(0, OTH_X), at(2, OTH_X), at(3, OTH_X)]);
-  const sidePairs: [number, number, number][] = [
-    [0, MAIN_X + MAIN_W, S1_X],
-    [1, MAIN_X + MAIN_W, S1_X],
-    [2, MAIN_X + MAIN_W, S1_X],
-    [3, MAIN_X + MAIN_W, S1_X],
-    [2, OTH_X + OTH_W, S2_X],
-    [3, OTH_X + OTH_W, S2_X],
-  ];
-  for (const [row, fromX, toX] of sidePairs) {
-    const side = placed[row].find((b) => b.x === toX);
-    if (side) {
-      arrows.push([
-        [fromX, side.y + side.h / 2],
-        [toX, side.y + side.h / 2],
-      ]);
-    }
-  }
-  // The other methods arm merges into the shared included box.
-  const othAssessed = at(3, OTH_X);
-  const included = at(4, MAIN_X);
-  if (othAssessed && included) {
-    const incMidY = included.y + included.h / 2;
-    arrows.push([
-      [midX(othAssessed), othAssessed.y + othAssessed.h],
-      [midX(othAssessed), incMidY],
-      [included.x + included.w, incMidY],
-    ]);
-  }
-
-  const identBottom = Math.max(...placed[0].map((b) => b.y + b.h));
-  const bands = stageBands(
-    headerTop,
-    identBottom,
-    (at(4, MAIN_X)?.y ?? height) - GAP / 2,
-    height - 20
-  );
-
-  return {
-    boxes: [...headers, ...bands, ...placed.flat()],
-    arrows,
-    width,
-    height,
-  };
-}
-
-function PrismaDiagram({
-  counts,
-  svgRef,
-}: {
-  counts: Counts;
-  svgRef: React.RefObject<SVGSVGElement | null>;
-}) {
-  const { boxes, arrows, width, height } = layoutDiagram(counts);
-  return (
-    <svg
-      ref={svgRef}
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox={`0 0 ${width} ${height}`}
-      width="100%"
-      style={{ maxWidth: width, background: "#ffffff" }}
-    >
-      <defs>
-        <marker
-          id="arrow"
-          markerWidth="8"
-          markerHeight="8"
-          refX="7"
-          refY="4"
-          orient="auto"
-        >
-          <path d="M0,0 L8,4 L0,8 z" fill="#3f3f46" />
-        </marker>
-      </defs>
-      {arrows.map((pts, i) => (
-        <path
-          key={i}
-          d={pts
-            .map(([x, y], pi) => `${pi === 0 ? "M" : "L"} ${x} ${y}`)
-            .join(" ")}
-          stroke="#3f3f46"
-          strokeWidth="1.4"
-          fill="none"
-          markerEnd="url(#arrow)"
-        />
-      ))}
-      {boxes.map((b, i) => (
-        <g key={i}>
-          <rect
-            x={b.x}
-            y={b.y}
-            width={b.w}
-            height={b.h}
-            rx="6"
-            fill={b.header ? "#f4f4f5" : "#fafafa"}
-            stroke={b.header ? "none" : "#3f3f46"}
-            strokeWidth="1.2"
-          />
-          {b.vertical ? (
-            <text
-              x={b.x + b.w / 2}
-              y={b.y + b.h / 2}
-              transform={`rotate(-90 ${b.x + b.w / 2} ${b.y + b.h / 2})`}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontWeight={600}
-              fontFamily="Helvetica, Arial, sans-serif"
-              fontSize="12.5"
-              fill="#18181b"
-            >
-              {b.lines[0]}
-            </text>
-          ) : (
-            b.lines.map((line, li) => (
-              <text
-                key={li}
-                x={b.header ? b.x + b.w / 2 : b.x + 10}
-                y={
-                  b.header
-                    ? b.y + b.h / 2 + 4.5
-                    : b.y + 10 + (li + 1) * 16 - 4
-                }
-                textAnchor={b.header ? "middle" : "start"}
-                fontWeight={b.header ? 600 : 400}
-                fontFamily="Helvetica, Arial, sans-serif"
-                fontSize="12.5"
-                fill="#18181b"
-              >
-                {line}
-              </text>
-            ))
-          )}
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-// ----------------------------------------------------------------------
-// Page component
-// ----------------------------------------------------------------------
 
 export default function PrismaClient({ project }: { project: Project }) {
   const [data, setData] = useState<Data | null>(null);
@@ -887,6 +550,15 @@ export default function PrismaClient({ project }: { project: Project }) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  // Per-box links and hover text (0041), from a PRISMA2020 CSV import.
+  const [links, setLinks] = useState<BoxLinks>(project.prisma_links ?? {});
+  const [previous, setPrevious] = useState({
+    studies: project.previous_studies ?? null,
+    reports: project.previous_reports ?? null,
+  });
+  const [selectedBox, setSelectedBox] = useState<string | null>(null);
+  const [csvMsg, setCsvMsg] = useState<string | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -1049,6 +721,21 @@ export default function PrismaClient({ project }: { project: Project }) {
   }, [load]);
 
   const stamp = new Date().toISOString().slice(0, 10);
+  const flow = counts
+    ? flowInput(counts, {
+        ...project,
+        previous_studies: previous.studies,
+        previous_reports: previous.reports,
+      })
+    : null;
+  const diagram = flow ? layoutDiagram(flow) : null;
+  const clickableBoxes = new Set(
+    counts
+      ? Object.entries(counts.boxRecords)
+          .filter(([, refs]) => refs.length > 0)
+          .map(([k]) => k)
+      : []
+  );
   const base = `${slugify(project.name)}-${stamp}`;
 
   async function exportBackup() {
@@ -1341,7 +1028,8 @@ export default function PrismaClient({ project }: { project: Project }) {
    */
   async function exportPptx() {
     if (!counts) return;
-    const { boxes, arrows, width, height } = layoutDiagram(counts);
+    if (!diagram) return;
+    const { boxes, arrows, width, height } = diagram;
     const pptxgen = (await import("pptxgenjs")).default;
     const pres = new pptxgen();
     pres.defineLayout({ name: "PRISMA", width: 13.33, height: 7.5 });
@@ -1418,6 +1106,98 @@ export default function PrismaClient({ project }: { project: Project }) {
       });
     }
     await pres.writeFile({ fileName: `${base}-prisma-diagram.pptx` });
+  }
+
+  /** The records behind each clickable box, for the lists and HTML. */
+  function boxLists(): BoxLists {
+    if (!counts || !data) return {};
+    const byId = new Map(data.records.map((r) => [r.id, r]));
+    const out: BoxLists = {};
+    for (const [key, refs] of Object.entries(counts.boxRecords)) {
+      out[key] = {
+        heading: BOX_LIST_HEADINGS[key] ?? key,
+        records: refs.flatMap(({ id, note }) => {
+          const r = byId.get(id);
+          return r
+            ? [{ title: r.title, authors: r.authors, year: r.year, doi: r.doi, note }]
+            : [];
+        }),
+      };
+    }
+    return out;
+  }
+
+  function exportPrismaCsv() {
+    if (!flow) return;
+    downloadFile(`${base}-PRISMA2020.csv`, toPrisma2020Csv(flow, links), "text/csv");
+  }
+
+  async function importPrismaCsv(file: File) {
+    if (!flow) return;
+    setCsvMsg(null);
+    let parsed;
+    try {
+      parsed = parsePrisma2020Csv(await file.text(), flow);
+    } catch (e) {
+      setCsvMsg(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    const patch: Record<string, unknown> = { prisma_links: parsed.links };
+    if (parsed.previous) {
+      patch.previous_studies = parsed.previous.studies;
+      patch.previous_reports = parsed.previous.reports;
+    }
+    const { error: upErr } = await createClient()
+      .from("projects")
+      .update(patch)
+      .eq("id", project.id);
+    if (upErr) {
+      setCsvMsg(
+        upErr.message.includes("prisma_links") || upErr.message.includes("previous_")
+          ? "Run supabase/migrations/0041_prisma2020.sql in the Supabase SQL Editor first, then import again."
+          : upErr.message
+      );
+      return;
+    }
+    setLinks(parsed.links);
+    if (parsed.previous) setPrevious(parsed.previous);
+    const n = Object.keys(parsed.links).length;
+    const parts = [`Imported links or hover text for ${n} ${n === 1 ? "box" : "boxes"}.`];
+    if (parsed.previous) {
+      parts.push(`Previous review: ${parsed.previous.studies} studies.`);
+    }
+    if (parsed.differing.length > 0) {
+      parts.push(
+        `${parsed.differing.length} counts in the file differ from the records; the diagram keeps the counts computed from the records.`
+      );
+    }
+    setCsvMsg(parts.join(" "));
+  }
+
+  function exportHtml() {
+    if (!diagram) return;
+    downloadFile(
+      `${base}-prisma.html`,
+      interactiveHtml({
+        title: project.name,
+        diagram,
+        links,
+        lists: boxLists(),
+        date: stamp,
+      }),
+      "text/html"
+    );
+  }
+
+  function exportPdf() {
+    if (!diagram) return;
+    const blob = new Blob([diagramPdf(diagram) as BlobPart], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${base}-prisma.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   function exportSvg() {
@@ -1590,8 +1370,9 @@ export default function PrismaClient({ project }: { project: Project }) {
         Everything the review produces, in one place: the PRISMA 2020 flow
         diagram, the reporting fact sheet, the exports, and a description
         of the methodology behind this tool for citing and reporting. Every
-        number is computed live from the records and decisions; nothing is
-        entered by hand.
+        number is computed live from the records and decisions, except a
+        review update&apos;s previous-version counts, which are entered in
+        Settings.
       </p>
 
       {error && (
@@ -1632,11 +1413,70 @@ export default function PrismaClient({ project }: { project: Project }) {
                 <button onClick={exportPng} className={exportBtn}>
                   Download PNG
                 </button>
+                <button onClick={exportPdf} className={exportBtn}>
+                  Download PDF
+                </button>
+                <button
+                  onClick={exportHtml}
+                  className={exportBtn}
+                  title="A standalone web page: hover over a box for its description, click it to list its records or open its link. Suitable for depositing with the paper, e.g. on OSF."
+                >
+                  Interactive HTML
+                </button>
               </div>
             </div>
             <div className="overflow-x-auto rounded-lg border border-zinc-100 print:overflow-visible print:border-0 dark:border-zinc-800">
-              <PrismaDiagram counts={counts} svgRef={svgRef} />
+              {diagram && (
+                <PrismaDiagram
+                  diagram={diagram}
+                  svgRef={svgRef}
+                  links={links}
+                  clickable={clickableBoxes}
+                  selected={selectedBox}
+                  onSelect={(k) => setSelectedBox(selectedBox === k ? null : k)}
+                />
+              )}
             </div>
+            <p className="mt-2 text-sm text-zinc-600 print:hidden dark:text-zinc-400">
+              Click a box to list its records. The PRISMA2020 CSV opens in the
+              PRISMA2020 R package and Shiny app; importing one adds its links,
+              hover text and previous-review counts to the diagram and keeps the
+              counts computed from the records.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 print:hidden">
+              <button onClick={exportPrismaCsv} className={exportBtn}>
+                PRISMA2020 CSV
+              </button>
+              <button
+                onClick={() => csvInputRef.current?.click()}
+                className={exportBtn}
+              >
+                Import PRISMA2020 CSV
+              </button>
+              <input
+                ref={csvInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) importPrismaCsv(f);
+                }}
+              />
+              {csvMsg && (
+                <span className="text-sm text-zinc-600 dark:text-zinc-400">{csvMsg}</span>
+              )}
+            </div>
+            <Sources ids={["page2021", "haddaway2022"]} projectId={project.id} />
+            {selectedBox && counts.boxRecords[selectedBox] && (
+              <BoxRecordList
+                heading={BOX_LIST_HEADINGS[selectedBox] ?? selectedBox}
+                refs={counts.boxRecords[selectedBox]}
+                records={data.records}
+                onClose={() => setSelectedBox(null)}
+              />
+            )}
           </section>
 
           {factSheet && (

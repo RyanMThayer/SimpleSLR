@@ -40,6 +40,14 @@ export default function SettingsClient({
   // PRISMA 2020 item 24 (migration 0029).
   const [registration, setRegistration] = useState(project.registration ?? "");
   const [protocolUrl, setProtocolUrl] = useState(project.protocol_url ?? "");
+  // Review updates: the previous version's included studies and
+  // reports, for the flow diagram's "Previous studies" column (0041).
+  const [prevStudies, setPrevStudies] = useState(
+    project.previous_studies != null ? String(project.previous_studies) : ""
+  );
+  const [prevReports, setPrevReports] = useState(
+    project.previous_reports != null ? String(project.previous_reports) : ""
+  );
   // AI on/off for the whole project (migration 0027).
   const [ai, setAi] = useState(aiEnabled(project));
   const [savingAi, setSavingAi] = useState(false);
@@ -235,7 +243,7 @@ export default function SettingsClient({
     setMessage(null);
     setError(null);
     const supabase = createClient();
-    const patch: Record<string, string | null> = {
+    const patch: Record<string, string | number | null> = {
       name: name.trim() || project.name,
       description: description.trim() || null,
     };
@@ -247,6 +255,17 @@ export default function SettingsClient({
     if (protocolUrl.trim() || project.protocol_url) {
       patch.protocol_url = protocolUrl.trim() || null;
     }
+    // Likewise the 0041 columns.
+    const count = (v: string) => {
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    };
+    if (prevStudies.trim() || project.previous_studies != null) {
+      patch.previous_studies = count(prevStudies);
+    }
+    if (prevReports.trim() || project.previous_reports != null) {
+      patch.previous_reports = count(prevReports);
+    }
     const { error: upErr } = await supabase
       .from("projects")
       .update(patch)
@@ -256,6 +275,8 @@ export default function SettingsClient({
       setError(
         upErr.message.includes("description")
           ? "Run supabase/migrations/0027_project_setup.sql in the Supabase SQL Editor first, then save again."
+          : upErr.message.includes("previous_")
+            ? "Run supabase/migrations/0041_prisma2020.sql in the Supabase SQL Editor first, then save again."
           : upErr.message.includes("registration") ||
               upErr.message.includes("protocol_url")
             ? "Run supabase/migrations/0029_audit_trail.sql in the Supabase SQL Editor first, then save again."
@@ -338,7 +359,9 @@ export default function SettingsClient({
                 <p className={lead}>
                   The name and description appear on the dashboard and the
                   project page. Registration and protocol link are reported
-                  under PRISMA 2020 item 24.
+                  under PRISMA 2020 item 24. For an update of an earlier review,
+                  the previous version&apos;s counts add a &ldquo;Previous
+                  studies&rdquo; column to the flow diagram.
                 </p>
               </div>
               <label className={labelCls}>
@@ -388,6 +411,34 @@ export default function SettingsClient({
                     onChange={(e) => setProtocolUrl(e.target.value)}
                     disabled={!isOwner}
                     placeholder="https://... where the review protocol can be read, if it was published"
+                  />
+                </label>
+                <label className={labelCls}>
+                  Studies included in the previous version (review updates only)
+                  <input
+                    {...noAutofill}
+                    type="number"
+                    min={0}
+                    name="slr-previous-studies"
+                    className={inputCls}
+                    value={prevStudies}
+                    onChange={(e) => setPrevStudies(e.target.value)}
+                    disabled={!isOwner}
+                    placeholder="Leave empty for a new review"
+                  />
+                </label>
+                <label className={labelCls}>
+                  Reports of those studies
+                  <input
+                    {...noAutofill}
+                    type="number"
+                    min={0}
+                    name="slr-previous-reports"
+                    className={inputCls}
+                    value={prevReports}
+                    onChange={(e) => setPrevReports(e.target.value)}
+                    disabled={!isOwner}
+                    placeholder="Same as studies if left empty"
                   />
                 </label>
               </div>

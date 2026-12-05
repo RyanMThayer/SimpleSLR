@@ -29,6 +29,11 @@ export type SummaryArm = {
   ftExcluded: number;
   ftExcludedByReason: { label: string; count: number }[];
   ftIncluded: number;
+  /** Other methods besides citation searching (migration 0041 source
+   * types); absent or zero when every other-methods record is a
+   * snowballing hit. */
+  websites?: number;
+  organizations?: number;
 };
 
 export type SummaryCounts = {
@@ -229,6 +234,14 @@ function armRows(a: SummaryArm, auto: boolean): FactRow[] {
   return rows;
 }
 
+/** "citation searching", or "other methods" once websites or
+ * organizations were searched too (PRISMA 2020 wording). */
+function otherArmLabel(c: SummaryCounts): string {
+  return (c.other.websites ?? 0) + (c.other.organizations ?? 0) > 0
+    ? "other methods"
+    : "citation searching";
+}
+
 export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
   const c = input.counts;
   const cfg = hydrateConfig(input.searchConfig);
@@ -304,16 +317,17 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
       }`,
     })),
   ];
-  if (c.other.identified > 0) {
+  const citations = c.other.backward + c.other.forward;
+  if (citations > 0) {
     srcRows.push({
       label: "Citation searching",
       value: `backward and forward snowballing of included studies · ${plural(
-        c.other.identified,
+        citations,
         "record"
       )} (${c.other.backward} from reference lists, ${c.other.forward} from citing works)`,
     });
   }
-  if (input.snowball && (c.other.identified > 0 || input.snowball.roundsRun > 0)) {
+  if (input.snowball && (citations > 0 || input.snowball.roundsRun > 0)) {
     const s = input.snowball;
     const ran = `${s.roundsRun} ${s.roundsRun === 1 ? "round" : "rounds"} run`;
     srcRows.push({
@@ -567,7 +581,7 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
   if (c.other.identified > 0) {
     sections.push({
       item: "Item 16a",
-      title: "Study selection · identified via citation searching",
+      title: `Study selection · identified via ${otherArmLabel(c)}`,
       rows: armRows(c.other, true),
     });
   }
@@ -576,7 +590,7 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
       label: "Studies included in the review",
       value:
         c.other.identified > 0
-          ? `${c.ftIncluded} (${c.db.ftIncluded} via databases, ${c.other.ftIncluded} via citation searching)`
+          ? `${c.ftIncluded} (${c.db.ftIncluded} via databases, ${c.other.ftIncluded} via ${otherArmLabel(c)})`
           : String(c.ftIncluded),
     },
   ];
