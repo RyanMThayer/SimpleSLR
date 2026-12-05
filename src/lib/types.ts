@@ -337,9 +337,31 @@ export type Concept = {
   project_id: string;
   label: string;
   description: string | null;
+  /** Rules for assigning the concept (0045), the codebook's "rules
+   * for assigning codes". */
+  coding_rules?: string | null;
+  /** Superordinate concept (0045); null for a top-level concept. */
+  parent_id?: string | null;
   position: number;
   created_by: string | null;
   created_at: string;
+};
+
+/** The memo uses Bandara et al. (2015, p. 201) list. */
+export type MemoKind = "diary" | "definition" | "concept" | "theory";
+
+/** A dated memo (0045): standalone (project diary) or linked to a
+ * concept and/or a paper. */
+export type ConceptMemo = {
+  id: string;
+  project_id: string;
+  concept_id: string | null;
+  record_id: string | null;
+  kind: MemoKind;
+  body: string;
+  author_id: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 /** Paper-by-concept membership; the cells of the concept matrix. */
@@ -370,6 +392,8 @@ export type ConceptExcerpt = {
   suffix: string | null;
   added_by: string | null;
   created_at: string;
+  /** Marked as an example of the concept for the codebook (0045). */
+  is_example?: boolean;
 };
 
 /** AI concept pass output, quarantined until a member accepts it. */
@@ -417,7 +441,8 @@ export type AuditEvent = {
     | "screening_decision"
     | "screening_resolution"
     | "record_status"
-    | "record";
+    | "record"
+    | "concept";
   action: "insert" | "update" | "delete";
   stage: string | null;
   old_value: Record<string, unknown> | null;
