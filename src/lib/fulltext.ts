@@ -48,6 +48,27 @@ export async function signedFulltextUrl(
   return { url: data.signedUrl };
 }
 
+/**
+ * Signed URLs for many PDFs in one request (path -> URL). Paths that
+ * fail to sign are left out; callers fall back to signedFulltextUrl.
+ */
+export async function signedFulltextUrls(
+  paths: string[]
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (paths.length === 0) return out;
+  const supabase = createClient();
+  for (let i = 0; i < paths.length; i += 500) {
+    const { data } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrls(paths.slice(i, i + 500), 3600);
+    for (const d of data ?? []) {
+      if (d.path && d.signedUrl && !d.error) out.set(d.path, d.signedUrl);
+    }
+  }
+  return out;
+}
+
 /** Remove one record's PDF and clear its pointer. Returns error or null. */
 export async function removeFulltext(
   recordId: string,

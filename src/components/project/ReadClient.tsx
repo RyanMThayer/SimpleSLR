@@ -19,7 +19,9 @@ import {
 } from "@/lib/outcomes";
 import AwaitingNote from "@/components/project/AwaitingNote";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
-import { signedFulltextUrl } from "@/lib/fulltext";
+import { signedFulltextUrl, signedFulltextUrls } from "@/lib/fulltext";
+import { chunk } from "@/lib/chunk";
+import { openPdfStream } from "@/lib/pdfLoad";
 import { buildAnchor, findAnchor, snapToWords } from "@/lib/anchors";
 import { cleanQuote, treeOrder } from "@/lib/concepts";
 import ApiKeyInfoModal from "@/components/project/ApiKeyInfoModal";
@@ -49,7 +51,7 @@ import type {
   Project,
   RecordRow,
 } from "@/lib/types";
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFWorker } from "pdfjs-dist";
 import { aiEnabled } from "@/lib/projectSettings";
 import FulltextAiWarning, { type WarnPaper } from "@/components/project/FulltextAiWarning";
 import { CLEARANCE_LABEL, aiClearance, licenseLabel } from "@/lib/openAccess";
@@ -226,6 +228,15 @@ type Sel = {
   y: number;
 };
 
+/** A stored passage to scroll to: its quote and anchor. */
+type AnchorTarget = {
+  quote: string;
+  pos_start: number | null;
+  pos_end: number | null;
+  prefix: string | null;
+  suffix: string | null;
+};
+
 // ----------------------------------------------------------------------
 // One PDF page: canvas + text layer + highlight overlay.
 // ----------------------------------------------------------------------
@@ -243,6 +254,8 @@ function PageView({
   onTextReady,
   onPickExcerpt,
   registerEl,
+  placeholder,
+  scrollRoot,
 }: {
   doc: PDFDocumentProxy;
   pageNo: number;
@@ -257,8 +270,33 @@ function PageView({
   onTextReady: (pageNo: number, text: string) => void;
   onPickExcerpt: (id: string) => void;
   registerEl: (pageNo: number, el: HTMLDivElement | null) => void;
+  /** Size to reserve until the page renders (the first page's size). */
+  placeholder: { w: number; h: number } | null;
+  /** The scrolling viewport, for deciding when the page is near. */
+  scrollRoot: HTMLElement | null;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  // Pages render only once they come within about two screens of the
+  // viewport, so a long paper shows its first page without waiting for
+  // every other page to be drawn. A rendered page stays rendered.
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver === "undefined") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNear(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
+      },
+      { root: scrollRoot, rootMargin: "1600px 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near, scrollRoot]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textRef = useRef<HTMLDivElement | null>(null);
   const [pageText, setPageText] = useState<string | null>(null);
@@ -274,6 +312,7 @@ function PageView({
 
   // Render the page once (canvas + text layer), then report its text.
   useEffect(() => {
+    if (!near) return;
     let cancelled = false;
     (async () => {
       const pdfjs = await import("pdfjs-dist");
@@ -320,7 +359,7 @@ function PageView({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, pageNo, scale]);
+  }, [doc, pageNo, scale, near]);
 
   // Paint highlights whenever the page text or the excerpts change.
   useEffect(() => {
@@ -475,8 +514,8 @@ function PageView({
       className="relative mx-auto mb-4 bg-white shadow-sm dark:shadow-none"
       style={
         {
-          width: size?.w,
-          height: size?.h,
+          width: size?.w ?? placeholder?.w,
+          height: size?.h ?? placeholder?.h,
           "--scale-factor": scale,
           "--total-scale-factor": scale,
         } as React.CSSProperties
@@ -605,8 +644,46 @@ export default function ReadClient({
   const [pdfBusy, setPdfBusy] = useState(false);
   const pageTexts = useRef<Map<number, string>>(new Map());
   const pageEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
+  const pendingAnchor = useRef<{ page: number; ex: AnchorTarget } | null>(
+    null
+  );
+  const anchorScrollRef = useRef<(page: number, ex: AnchorTarget) => void>(
+    () => {}
+  );
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
+  // The first page's size at scale 1, reserved for pages not yet drawn.
+  const [baseSize, setBaseSize] = useState<{ w: number; h: number } | null>(
+    null
+  );
   const fitScaleRef = useRef(1.3);
+  // Signed PDF links for the reading list (valid one hour), and one
+  // pdf.js worker shared by every paper opened in this visit.
+  const signedUrls = useRef<Map<string, { url: string; at: number }>>(
+    new Map()
+  );
+  const signBatch = useRef<Promise<void> | null>(null);
+  const workerRef = useRef<Promise<PDFWorker> | null>(null);
+  const getWorker = useCallback(() => {
+    workerRef.current ??= import("pdfjs-dist").then((pdfjs) => {
+      if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+          "pdfjs-dist/build/pdf.worker.min.mjs",
+          import.meta.url
+        ).toString();
+      }
+      return new pdfjs.PDFWorker();
+    });
+    return workerRef.current;
+  }, []);
+  useEffect(() => {
+    // Load pdf.js and start its worker while the reading list loads.
+    void getWorker();
+    return () => {
+      void workerRef.current?.then((w) => w.destroy());
+      workerRef.current = null;
+    };
+  }, [getWorker]);
 
   const [sel, setSel] = useState<Sel | null>(null);
   const [pickerQuery, setPickerQuery] = useState("");
@@ -659,6 +736,38 @@ export default function ReadClient({
   const load = useCallback(async () => {
     const supabase = createClient();
     try {
+      // Everything that does not depend on the reading list starts at
+      // once, alongside the decisions; awaited further down.
+      const sidePromise = Promise.all([
+        supabase
+          .from("concepts")
+          .select("*")
+          .eq("project_id", project.id)
+          .order("position")
+          .order("created_at"),
+        supabase.from("concept_tags").select("*").eq("project_id", project.id),
+        supabase
+          .from("concept_excerpts")
+          .select("*")
+          .eq("project_id", project.id)
+          .order("page")
+          .order("created_at"),
+        supabase
+          .from("project_members")
+          .select("user_id, profiles(display_name, email)")
+          .eq("project_id", project.id),
+        // Absent before migration 0016; an error here just means none.
+        supabase
+          .from("concept_suggestions")
+          .select("*")
+          .eq("project_id", project.id)
+          .order("created_at"),
+      ]);
+      // Settled outcomes only: under independent screening a record
+      // reaches the reading room once both stages hit their opinion
+      // quota (or a resolution) and ended included.
+      const resPromise = fetchResolutions(supabase, project.id);
+
       // All stage decisions, to derive the FT included reading list.
       const decs: { record_id: string; stage: string; decision: string }[] = [];
       for (let from = 0; ; from += 1000) {
@@ -673,10 +782,7 @@ export default function ReadClient({
       }
       const taMap = decisionsByRecord(decs, "title_abstract");
       const ftMap = decisionsByRecord(decs, "full_text");
-      // Settled outcomes only: under independent screening a record
-      // reaches the reading room once both stages hit their opinion
-      // quota (or a resolution) and ended included.
-      const resMap = await fetchResolutions(supabase, project.id);
+      const resMap = await resPromise;
       const taReq = requiredFor(project, "title_abstract");
       const ftReq = requiredFor(project, "full_text");
       const includedIds = [...taMap.entries()]
@@ -706,49 +812,51 @@ export default function ReadClient({
         ftRequired: ftReq,
       });
       const allWait = [...waitIds.ta, ...waitIds.ft];
-      let liveWait = 0;
-      for (let i = 0; i < allWait.length; i += 100) {
-        const { data } = await supabase
-          .from("records")
-          .select("id")
-          .eq("project_id", project.id)
-          .eq("status", "active")
-          .in("id", allWait.slice(i, i + 100));
-        liveWait += (data ?? []).length;
-      }
-      setAwaitingCount(liveWait);
-
-      const recs: RecordRow[] = [];
-      for (let i = 0; i < includedIds.length; i += 100) {
-        const { data } = await supabase
-          .from("records")
-          .select("*")
-          .eq("project_id", project.id)
-          .eq("status", "active")
-          .in("id", includedIds.slice(i, i + 100));
-        recs.push(...((data ?? []) as RecordRow[]));
-      }
-      recs.sort((a, b) => a.title.localeCompare(b.title));
-
-      const [cRes, tRes, eRes, mRes] = await Promise.all([
-        supabase
-          .from("concepts")
-          .select("*")
-          .eq("project_id", project.id)
-          .order("position")
-          .order("created_at"),
-        supabase.from("concept_tags").select("*").eq("project_id", project.id),
-        supabase
-          .from("concept_excerpts")
-          .select("*")
-          .eq("project_id", project.id)
-          .order("page")
-          .order("created_at"),
-        supabase
-          .from("project_members")
-          .select("user_id, profiles(display_name, email)")
-          .eq("project_id", project.id),
+      // Both lookups run in parallel, 100 ids per request.
+      const [waitChunks, recChunks] = await Promise.all([
+        Promise.all(
+          chunk(allWait, 100).map((ids) =>
+            supabase
+              .from("records")
+              .select("id")
+              .eq("project_id", project.id)
+              .eq("status", "active")
+              .in("id", ids)
+          )
+        ),
+        Promise.all(
+          chunk(includedIds, 100).map((ids) =>
+            supabase
+              .from("records")
+              .select("*")
+              .eq("project_id", project.id)
+              .eq("status", "active")
+              .in("id", ids)
+          )
+        ),
       ]);
+      setAwaitingCount(
+        waitChunks.reduce((n, r) => n + (r.data ?? []).length, 0)
+      );
+      const recs: RecordRow[] = recChunks.flatMap(
+        (r) => (r.data ?? []) as RecordRow[]
+      );
+      recs.sort((a, b) => a.title.localeCompare(b.title));
+      // One request signs every PDF link in the reading list, so moving
+      // between papers skips that round trip, and a revisited paper
+      // reuses the same URL (and the browser's cached copy).
+      signBatch.current = signedFulltextUrls(
+        recs.flatMap((r) => (r.fulltext_path ? [r.fulltext_path] : []))
+      )
+        .then((m) => {
+          const at = Date.now();
+          m.forEach((url, p) => signedUrls.current.set(p, { url, at }));
+        })
+        .catch(() => {
+          // Each paper falls back to signing its own link.
+        });
+
+      const [cRes, tRes, eRes, mRes, sRes] = await sidePromise;
       const nameMap = new Map<string, string>();
       (
         (mRes.data ?? []) as unknown as {
@@ -784,13 +892,7 @@ export default function ReadClient({
       setTags((tRes.data ?? []) as ConceptTag[]);
       setExcerpts((eRes.data ?? []) as ConceptExcerpt[]);
       setNames(nameMap);
-      // Absent before migration 0016; an error here just means none.
-      const { data: sugRows } = await supabase
-        .from("concept_suggestions")
-        .select("*")
-        .eq("project_id", project.id)
-        .order("created_at");
-      setSuggestions((sugRows ?? []) as ConceptSuggestion[]);
+      setSuggestions((sRes.data ?? []) as ConceptSuggestion[]);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -818,23 +920,32 @@ export default function ReadClient({
     setDocChars(null);
     if (!current?.fulltext_path) return;
     setPdfBusy(true);
+    let task: Awaited<ReturnType<typeof openPdfStream>> | null = null;
     (async () => {
-      const pdfjs = await import("pdfjs-dist");
-      if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-          "pdfjs-dist/build/pdf.worker.min.mjs",
-          import.meta.url
-        ).toString();
-      }
-      const { url, error: uErr } = await signedFulltextUrl(current.fulltext_path!);
-      if (uErr || !url) throw new Error(uErr ?? "No PDF link.");
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`PDF download failed (${res.status}).`);
-      const buf = await res.arrayBuffer();
+      const path = current.fulltext_path!;
+      const [pdfjs, worker, url] = await Promise.all([
+        import("pdfjs-dist"),
+        getWorker(),
+        (async () => {
+          // Reuse the batch-signed link while it has 10+ minutes left.
+          await signBatch.current;
+          const hit = signedUrls.current.get(path);
+          if (hit && Date.now() - hit.at < 50 * 60 * 1000) return hit.url;
+          const { url: u, error: uErr } = await signedFulltextUrl(path);
+          if (uErr || !u) throw new Error(uErr ?? "No PDF link.");
+          signedUrls.current.set(path, { url: u, at: Date.now() });
+          return u;
+        })(),
+      ]);
       if (cancelled) return;
-      const d = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+      task = await openPdfStream(pdfjs, url, worker);
       if (cancelled) {
-        d.loadingTask.destroy();
+        void task.destroy();
+        return;
+      }
+      const d = await task.promise;
+      if (cancelled) {
+        void d.loadingTask.destroy();
         return;
       }
       opened = d;
@@ -845,6 +956,7 @@ export default function ReadClient({
       const fit = Math.min(2, Math.max(0.6, (w - 24) / base.width));
       if (cancelled) return;
       fitScaleRef.current = fit;
+      setBaseSize({ w: base.width, h: base.height });
       setScale(fit);
       setDoc(d);
       setNumPages(d.numPages);
@@ -854,7 +966,8 @@ export default function ReadClient({
       // the queue; the whole pass takes about half a second and never
       // touches the main thread or delays anything visible.
       (async () => {
-        await new Promise((r) => setTimeout(r, 350));
+        // Waits until the first pages have had the worker to themselves.
+        await new Promise((r) => setTimeout(r, 1500));
         let chars = 0;
         for (let i = 1; i <= d.numPages; i++) {
           if (cancelled) return;
@@ -877,9 +990,10 @@ export default function ReadClient({
       });
     return () => {
       cancelled = true;
-      opened?.loadingTask.destroy();
+      if (opened) void opened.loadingTask.destroy();
+      else if (task) void task.destroy();
     };
-     
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, current?.fulltext_path]);
 
   // ------------------------------------------------------------------
@@ -1004,6 +1118,11 @@ export default function ReadClient({
 
   const onTextReady = useCallback((pageNo: number, text: string) => {
     pageTexts.current.set(pageNo, text);
+    const want = pendingAnchor.current;
+    if (want && want.page === pageNo) {
+      pendingAnchor.current = null;
+      requestAnimationFrame(() => anchorScrollRef.current(want.page, want.ex));
+    }
   }, []);
   const registerEl = useCallback((pageNo: number, el: HTMLDivElement | null) => {
     pageEls.current.set(pageNo, el);
@@ -1204,16 +1323,7 @@ export default function ReadClient({
    * paints, and the scroll container is moved to their midpoint. Falls
    * back to centering the page when the anchor cannot resolve.
    */
-  function anchorScroll(
-    page: number,
-    ex: {
-      quote: string;
-      pos_start: number | null;
-      pos_end: number | null;
-      prefix: string | null;
-      suffix: string | null;
-    }
-  ) {
+  function anchorScroll(page: number, ex: AnchorTarget) {
     const wrap = pageEls.current.get(page);
     const viewport = viewportRef.current;
     const fallback = () =>
@@ -1224,6 +1334,11 @@ export default function ReadClient({
     }
     const textDiv = wrap.querySelector(".textLayer") as HTMLElement | null;
     const pageText = pageTexts.current.get(page);
+    if (pageText == null && ex.pos_start != null) {
+      // Not drawn yet: scrolling brings the page near, and it is
+      // anchored precisely once its text layer is ready.
+      pendingAnchor.current = { page, ex };
+    }
     if (
       !textDiv ||
       pageText == null ||
@@ -1263,6 +1378,10 @@ export default function ReadClient({
     const target = wrapTop + (top + bottom) / 2 - viewport.clientHeight / 2;
     viewport.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
   }
+
+  useEffect(() => {
+    anchorScrollRef.current = anchorScroll;
+  });
 
   function jumpToExcerpt(ex: ConceptExcerpt) {
     if (ex.page != null) anchorScroll(ex.page, ex);
@@ -1783,7 +1902,10 @@ export default function ReadClient({
           <div className="flex min-h-0 flex-1 gap-4">
           {/* ---------------- Paper viewport ---------------- */}
           <div
-            ref={viewportRef}
+            ref={(el) => {
+              viewportRef.current = el;
+              setViewportEl(el);
+            }}
             onMouseUp={handleViewportMouseUp}
             className="relative min-w-0 flex-1 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-100 p-3 dark:border-zinc-800 dark:bg-zinc-950"
             style={{ maxHeight: "calc(100vh - 170px)" }}
@@ -1874,6 +1996,12 @@ export default function ReadClient({
                     if (ex) jumpToExcerpt(ex);
                   }}
                   registerEl={registerEl}
+                  placeholder={
+                    baseSize
+                      ? { w: baseSize.w * scale, h: baseSize.h * scale }
+                      : null
+                  }
+                  scrollRoot={viewportEl}
                 />
               ))}
               </>

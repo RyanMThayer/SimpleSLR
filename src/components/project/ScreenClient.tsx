@@ -8,6 +8,7 @@ import { kbd } from "@/lib/ui";
 import { requiredFor, settledOutcome, outcomeOf } from "@/lib/outcomes";
 import PrescreenPanel from "@/components/project/PrescreenPanel";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
+import { chunk } from "@/lib/chunk";
 import HighlightingCard from "@/components/project/HighlightingCard";
 import InclusionCriteriaEditor from "@/components/project/protocol/InclusionCriteriaEditor";
 import ExclusionReasonsEditor from "@/components/project/protocol/ExclusionReasonsEditor";
@@ -31,52 +32,8 @@ import type {
 
 const QUEUE_PAGE = 500;
 
-/** Undecided records in the unassigned pool, counted without paging limits. */
-async function remainingPoolCount(projectId: string, decided: Set<string>) {
-  const supabase = createClient();
-  let remaining = 0;
-  for (let from = 0; ; from += 1000) {
-    const { data } = await supabase
-      .from("records")
-      .select("id")
-      .eq("project_id", projectId)
-      .eq("status", "active")
-      .is("assigned_to", null)
-      .range(from, from + 999);
-    (data ?? []).forEach((r) => {
-      if (!decided.has(r.id)) remaining++;
-    });
-    if (!data || data.length < 1000) break;
-  }
-  return remaining;
-}
-
 function escapeRegExp(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** How many records assigned to this user remain undecided at this stage. */
-async function remainingAssignedCount(
-  projectId: string,
-  uid: string,
-  decided: Set<string>
-) {
-  const supabase = createClient();
-  let remaining = 0;
-  for (let from = 0; ; from += 1000) {
-    const { data } = await supabase
-      .from("records")
-      .select("id")
-      .eq("project_id", projectId)
-      .eq("status", "active")
-      .eq("assigned_to", uid)
-      .range(from, from + 999);
-    (data ?? []).forEach((r) => {
-      if (!decided.has(r.id)) remaining++;
-    });
-    if (!data || data.length < 1000) break;
-  }
-  return remaining;
 }
 
 function Highlighted({
@@ -296,28 +253,118 @@ export default function ScreenClient({
   const load = useCallback(async () => {
     const supabase = createClient();
 
-    const { data: reasonRows } = await supabase
+    // The lookups below do not depend on each other, so they all start
+    // at once; each is awaited where it is first needed.
+    const reasonsP = supabase
       .from("exclusion_reasons")
       .select("*")
       .eq("project_id", project.id)
       .order("position");
-    setReasons((reasonRows ?? []) as ExclusionReason[]);
-
     // Inclusion codes exist from migration 0012 onward; before that the
     // panel simply offers plain include.
-    const { data: codeRows, error: codeErr } = await supabase
+    const codesP = supabase
       .from("inclusion_codes")
       .select("*")
       .eq("project_id", project.id)
       .order("position");
-    setIncCodes(codeErr ? [] : ((codeRows ?? []) as InclusionCode[]));
-    setIncCodesMissing(Boolean(codeErr?.message.includes("does not exist")));
-
     // Member display names, for showing whose decision is whose in review.
-    const { data: memberRows } = await supabase
+    const membersP = supabase
       .from("project_members")
       .select("user_id, profiles(display_name, email)")
       .eq("project_id", project.id);
+    // This stage's decisions from every member.
+    type DecRow = {
+      record_id: string;
+      decision: string;
+      reason_id: string | null;
+      inclusion_code_id?: string | null;
+      decided_by: string;
+    };
+    const fetchDecs = async (select: string) => {
+      const rows: DecRow[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error: dErr } = await supabase
+          .from("screening_decisions")
+          .select(select)
+          .eq("project_id", project.id)
+          .eq("stage", stage)
+          .range(from, from + 999);
+        if (dErr) return { rows, error: dErr.message as string | null };
+        rows.push(...((data ?? []) as unknown as DecRow[]));
+        if (!data || data.length < 1000) break;
+      }
+      return { rows, error: null as string | null };
+    };
+    const decsP = fetchDecs(
+      "record_id, decision, reason_id, inclusion_code_id, decided_by"
+    );
+    // Conflict resolutions (empty on projects before migration 0017).
+    const resP = fetchResolutions(supabase, project.id);
+    // Every active record's id and assignee: enough to count progress
+    // and pools locally instead of asking the database each time.
+    const activeP = (async () => {
+      const rows: { id: string; assigned_to: string | null }[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data } = await supabase
+          .from("records")
+          .select("id, assigned_to")
+          .eq("project_id", project.id)
+          .eq("status", "active")
+          .order("created_at")
+          .order("id")
+          .range(from, from + 999);
+        rows.push(...((data ?? []) as typeof rows));
+        if (!data || data.length < 1000) break;
+      }
+      return rows;
+    })();
+    // The AI prescreen's removals stay visible in the screening room
+    // (strip and review mode) for audit and one-step overrule; they
+    // are not human work, so they never join the queue or the
+    // personal progress totals.
+    const aiRemovedP = (async () => {
+      const out: RecordRow[] = [];
+      if (stage !== "title_abstract") return out;
+      for (let from = 0; ; from += 500) {
+        const { data } = await supabase
+          .from("records")
+          .select("*")
+          .eq("project_id", project.id)
+          .eq("status", "prescreen_excluded")
+          .order("created_at")
+          .range(from, from + 499);
+        out.push(...((data ?? []) as RecordRow[]));
+        if (!data || data.length < 500) break;
+      }
+      return out;
+    })();
+    // Full text eligibility needs the title/abstract decisions.
+    const taDecsP =
+      stage === "full_text" && !reviewing
+        ? (async () => {
+            const rows: { record_id: string; decision: string }[] = [];
+            for (let from = 0; ; from += 1000) {
+              const { data, error: tErr } = await supabase
+                .from("screening_decisions")
+                .select("record_id, decision")
+                .eq("project_id", project.id)
+                .eq("stage", "title_abstract")
+                .range(from, from + 999);
+              if (tErr) return { rows, error: tErr.message };
+              rows.push(...(data ?? []));
+              if (!data || data.length < 1000) break;
+            }
+            return { rows, error: null as string | null };
+          })()
+        : null;
+
+    const [{ data: reasonRows }, { data: codeRows, error: codeErr }] =
+      await Promise.all([reasonsP, codesP]);
+    setReasons((reasonRows ?? []) as ExclusionReason[]);
+    setIncCodes(codeErr ? [] : ((codeRows ?? []) as InclusionCode[]));
+    setIncCodesMissing(Boolean(codeErr?.message.includes("does not exist")));
+
+    const { data: memberRows } = await membersP;
     const names = new Map<string, string>();
     (
       (memberRows ?? []) as unknown as {
@@ -343,29 +390,17 @@ export default function ScreenClient({
     const decided = new Set<string>();
     const myDecs = new Map<string, DecInfo>();
     const teamMap = new Map<string, Map<string, DecInfo>>();
-    const decSelect = codeErr
-      ? "record_id, decision, reason_id, decided_by"
-      : "record_id, decision, reason_id, inclusion_code_id, decided_by";
-    for (let from = 0; ; from += 1000) {
-      const { data, error: dErr } = await supabase
-        .from("screening_decisions")
-        .select(decSelect)
-        .eq("project_id", project.id)
-        .eq("stage", stage)
-        .range(from, from + 999);
-      if (dErr) {
-        setError(dErr.message);
-        return;
-      }
-      (
-        (data ?? []) as unknown as {
-          record_id: string;
-          decision: string;
-          reason_id: string | null;
-          inclusion_code_id?: string | null;
-          decided_by: string;
-        }[]
-      ).forEach((d) => {
+    let decRes = await decsP;
+    if (decRes.error && codeErr) {
+      // Before migration 0012 there is no inclusion_code_id column.
+      decRes = await fetchDecs("record_id, decision, reason_id, decided_by");
+    }
+    if (decRes.error) {
+      setError(decRes.error);
+      return;
+    }
+    {
+      decRes.rows.forEach((d) => {
         const info: DecInfo = {
           decision: d.decision as Decision,
           reason_id: d.reason_id,
@@ -379,27 +414,14 @@ export default function ScreenClient({
           myDecs.set(d.record_id, info);
         }
       });
-      if (!data || data.length < 1000) break;
     }
     setMyDecisions(myDecs);
     setTeamDecisions(teamMap);
 
-    // Conflict resolutions (empty on projects before migration 0017).
-    const resMap = await fetchResolutions(supabase, project.id);
+    const [resMap, activeRows] = await Promise.all([resP, activeP]);
     setResolutions(resMap);
     const req = requiredFor(project, stage);
-
-    const activeIds = new Set<string>();
-    for (let from = 0; ; from += 1000) {
-      const { data } = await supabase
-        .from("records")
-        .select("id")
-        .eq("project_id", project.id)
-        .eq("status", "active")
-        .range(from, from + 999);
-      (data ?? []).forEach((r) => activeIds.add(r.id));
-      if (!data || data.length < 1000) break;
-    }
+    const activeIds = new Set(activeRows.map((r) => r.id));
     // Screened = active records with at least one decision from anyone;
     // under independent screening only REVEALED records (quota reached
     // or resolved) belong here, since blinded ones must stay unseen.
@@ -412,36 +434,23 @@ export default function ScreenClient({
     );
     setTeamScreened(screenedIds.length);
 
-    // The AI prescreen's removals stay visible in the screening room
-    // (strip and review mode) for audit and one-step overrule; they
-    // are not human work, so they never join the queue or the
-    // personal progress totals.
-    const aiRemoved: RecordRow[] = [];
-    if (stage === "title_abstract") {
-      for (let from = 0; ; from += 500) {
-        const { data } = await supabase
-          .from("records")
-          .select("*")
-          .eq("project_id", project.id)
-          .eq("status", "prescreen_excluded")
-          .order("created_at")
-          .range(from, from + 499);
-        aiRemoved.push(...((data ?? []) as RecordRow[]));
-        if (!data || data.length < 500) break;
-      }
-    }
-    setAiRows(aiRemoved);
-    // My decided records power the strip's left side.
+    // My decided records power the strip's left side, fetched in
+    // parallel chunks of 100 ids.
     const myIds = [...decided].filter((id) => activeIds.has(id));
-    const mineRows: RecordRow[] = [];
-    for (let i = 0; i < myIds.length; i += 100) {
-      const { data } = await supabase
-        .from("records")
-        .select("*")
-        .eq("status", "active")
-        .in("id", myIds.slice(i, i + 100));
-      mineRows.push(...((data ?? []) as RecordRow[]));
-    }
+    const [aiRemoved, mineChunks] = await Promise.all([
+      aiRemovedP,
+      Promise.all(
+        chunk(myIds, 100).map((ids) =>
+          supabase
+            .from("records")
+            .select("*")
+            .eq("status", "active")
+            .in("id", ids)
+        )
+      ),
+    ]);
+    setAiRows(aiRemoved);
+    const mineRows = mineChunks.flatMap((r) => (r.data ?? []) as RecordRow[]);
     mineRows.sort((a, b) => a.created_at.localeCompare(b.created_at));
     setDoneRows(mineRows);
     setInspectId(null);
@@ -451,16 +460,17 @@ export default function ScreenClient({
       // first, so any record can be revisited: your own decisions can
       // be changed in place, and records screened by others before you
       // joined can be read and given your own decision.
-      const revs: RecordRow[] = [];
-      for (let i = 0; i < screenedIds.length; i += 100) {
-        const { data } = await supabase
-          .from("records")
-          .select("*")
-          .eq("project_id", project.id)
-          .eq("status", "active")
-          .in("id", screenedIds.slice(i, i + 100));
-        revs.push(...((data ?? []) as RecordRow[]));
-      }
+      const revChunks = await Promise.all(
+        chunk(screenedIds, 100).map((ids) =>
+          supabase
+            .from("records")
+            .select("*")
+            .eq("project_id", project.id)
+            .eq("status", "active")
+            .in("id", ids)
+        )
+      );
+      const revs = revChunks.flatMap((r) => (r.data ?? []) as RecordRow[]);
       // AI-removed records belong in review too: reviewable, and a
       // decision key overrules the removal in one step.
       revs.push(...aiRemoved);
@@ -476,24 +486,16 @@ export default function ScreenClient({
     if (stage === "full_text") {
       // Eligible records: team level outcome "included" at title/abstract.
       const taByRecord = new Map<string, { decision: string }[]>();
-      for (let from = 0; ; from += 1000) {
-        const { data, error: tErr } = await supabase
-          .from("screening_decisions")
-          .select("record_id, decision")
-          .eq("project_id", project.id)
-          .eq("stage", "title_abstract")
-          .range(from, from + 999);
-        if (tErr) {
-          setError(tErr.message);
-          return;
-        }
-        (data ?? []).forEach((d) => {
-          const list = taByRecord.get(d.record_id) ?? [];
-          list.push(d);
-          taByRecord.set(d.record_id, list);
-        });
-        if (!data || data.length < 1000) break;
+      const taDecs = await taDecsP!;
+      if (taDecs.error) {
+        setError(taDecs.error);
+        return;
       }
+      taDecs.rows.forEach((d) => {
+        const list = taByRecord.get(d.record_id) ?? [];
+        list.push(d);
+        taByRecord.set(d.record_id, list);
+      });
       // Eligible once the title/abstract outcome is SETTLED as included
       // (quota reached with agreement, or a conflict resolved include).
       const taReq = requiredFor(project, "title_abstract");
@@ -506,15 +508,16 @@ export default function ScreenClient({
           ) === "included"
       );
 
-      const recs: RecordRow[] = [];
-      for (let i = 0; i < includeIds.length; i += 100) {
-        const { data } = await supabase
-          .from("records")
-          .select("*")
-          .eq("status", "active")
-          .in("id", includeIds.slice(i, i + 100));
-        recs.push(...((data ?? []) as RecordRow[]));
-      }
+      const recChunks = await Promise.all(
+        chunk(includeIds, 100).map((ids) =>
+          supabase
+            .from("records")
+            .select("*")
+            .eq("status", "active")
+            .in("id", ids)
+        )
+      );
+      const recs = recChunks.flatMap((r) => (r.data ?? []) as RecordRow[]);
       // Records marked unretrievable leave the queue (they are reported
       // separately in the PRISMA diagram).
       const retrievable = recs.filter(
@@ -628,30 +631,45 @@ export default function ScreenClient({
     // Collaboration door: records assigned to teammates that nobody
     // has decided yet. Any member may take them over from the empty
     // queue screen; assignment is a plan, coverage is the goal.
-    const othersAll: RecordRow[] = [];
-    for (let from = 0; ; from += 1000) {
-      const { data } = await supabase
-        .from("records")
-        .select("*")
-        .eq("project_id", project.id)
-        .eq("status", "active")
-        .not("assigned_to", "is", null)
-        .neq("assigned_to", userId)
-        .order("created_at")
-        .range(from, from + 999);
-      othersAll.push(...((data ?? []) as RecordRow[]));
-      if (!data || data.length < 1000) break;
-    }
-    const othersRows = othersAll.filter(
+    // Counted from the id/assignee list already in hand; full rows are
+    // fetched only for the records the queue will actually show.
+    const othersIds = activeRows.filter(
+      (r) => r.assigned_to !== null && r.assigned_to !== userId
+    );
+    const othersOpen = othersIds.filter(
       (r) => !teamMap.has(r.id) && !resMap.has(resKey(stage, r.id))
     );
-    setOthersRemaining(othersRows.length);
-    if (helping && othersRows.length > 0) {
-      const doneOnOthers = othersAll.filter((r) => decided.has(r.id)).length;
-      setMineTotal(doneOnOthers + othersRows.length);
+    setOthersRemaining(othersOpen.length);
+    const fetchRows = async (ids: string[]) => {
+      const res = await Promise.all(
+        chunk(ids, 100).map((part) =>
+          supabase
+            .from("records")
+            .select("*")
+            .eq("project_id", project.id)
+            .eq("status", "active")
+            .in("id", part)
+        )
+      );
+      const err = res.find((r) => r.error)?.error;
+      if (err) return { rows: [] as RecordRow[], error: err.message };
+      const rows = res.flatMap((r) => (r.data ?? []) as RecordRow[]);
+      rows.sort((a, b) => a.created_at.localeCompare(b.created_at));
+      return { rows, error: null as string | null };
+    };
+    if (helping && othersOpen.length > 0) {
+      const doneOnOthers = othersIds.filter((r) => decided.has(r.id)).length;
+      const { rows, error: oErr } = await fetchRows(
+        othersOpen.slice(0, QUEUE_PAGE).map((r) => r.id)
+      );
+      if (oErr) {
+        setError(oErr);
+        return;
+      }
+      setMineTotal(doneOnOthers + othersOpen.length);
       setMineDone(doneOnOthers);
       setError(null);
-      setQueue(othersRows.slice(0, QUEUE_PAGE));
+      setQueue(rows);
       setIdx(0);
       return;
     }
@@ -659,60 +677,35 @@ export default function ScreenClient({
     // Queue mode: my undecided assigned records if any remain, otherwise
     // the unassigned pool (this also surfaces fresh imports, such as
     // snowball records, before anyone redistributes).
-    const { count: assignedCount } = await supabase
-      .from("records")
-      .select("id", { count: "exact", head: true })
-      .eq("project_id", project.id)
-      .eq("status", "active")
-      .eq("assigned_to", userId);
-    const remAssigned =
-      (assignedCount ?? 0) > 0
-        ? await remainingAssignedCount(project.id, userId, decided)
-        : 0;
-    const useAssigned = remAssigned > 0;
+    const assigned = activeRows.filter((r) => r.assigned_to === userId);
+    const pool = activeRows.filter((r) => r.assigned_to === null);
+    const assignedOpen = assigned.filter((r) => !decided.has(r.id));
+    const poolOpen = pool.filter((r) => !decided.has(r.id));
+    const useAssigned = assignedOpen.length > 0;
 
-    let query = supabase
-      .from("records")
-      .select("*")
-      .eq("project_id", project.id)
-      .eq("status", "active")
-      .order("created_at")
-      .limit(QUEUE_PAGE);
-    query = useAssigned
-      ? query.eq("assigned_to", userId)
-      : query.is("assigned_to", null);
-
-    const { data: recordRows, error: rErr } = await query;
+    // activeRows is in created_at order, so the first QUEUE_PAGE open
+    // ids are the oldest undecided records.
+    const { rows: remaining, error: rErr } = await fetchRows(
+      (useAssigned ? assignedOpen : poolOpen)
+        .slice(0, QUEUE_PAGE)
+        .map((r) => r.id)
+    );
     if (rErr) {
-      setError(rErr.message);
+      setError(rErr);
       return;
     }
-    const all = (recordRows ?? []) as RecordRow[];
-    const remaining = all.filter((r) => !decided.has(r.id));
 
     if (useAssigned) {
-      setMineTotal(assignedCount ?? 0);
-      setMineDone(Math.max(0, (assignedCount ?? 0) - remAssigned));
+      setMineTotal(assigned.length);
+      setMineDone(assigned.length - assignedOpen.length);
+    } else if (pool.length > 0 || assigned.length === 0) {
+      setMineTotal(pool.length);
+      setMineDone(pool.length - poolOpen.length);
     } else {
-      const { count: poolCount } = await supabase
-        .from("records")
-        .select("id", { count: "exact", head: true })
-        .eq("project_id", project.id)
-        .eq("status", "active")
-        .is("assigned_to", null);
-      if ((poolCount ?? 0) > 0 || (assignedCount ?? 0) === 0) {
-        const remPool =
-          (poolCount ?? 0) > 0
-            ? await remainingPoolCount(project.id, decided)
-            : 0;
-        setMineTotal(poolCount ?? 0);
-        setMineDone(Math.max(0, (poolCount ?? 0) - remPool));
-      } else {
-        // Everything assigned to me is decided and no pool remains:
-        // a finished stage should read 100%, not 0 / 0.
-        setMineTotal(assignedCount ?? 0);
-        setMineDone(assignedCount ?? 0);
-      }
+      // Everything assigned to me is decided and no pool remains:
+      // a finished stage should read 100%, not 0 / 0.
+      setMineTotal(assigned.length);
+      setMineDone(assigned.length);
     }
     setError(null);
     setQueue(remaining);
