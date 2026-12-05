@@ -1,7 +1,7 @@
 /**
  * A review's schedule from either source, in one shape: OpenProject for
  * linked reviews (its dates and assignees win), otherwise the simple
- * stage due dates set in Project settings (migration 0039). Pure, so
+ * stage due dates set in Project settings (migration 0041). Pure, so
  * the Schedule card, the settings editor and the calendar feed agree.
  */
 

@@ -7,7 +7,7 @@ import { buildCalendar, type IcsEvent } from "@/lib/ics";
 import { feedEvents, fromDeadlines, fromOpenProject, type StageDeadlineRow } from "@/lib/schedule";
 
 /**
- * SERVER ONLY. The per-user calendar feed (migration 0039).
+ * SERVER ONLY. The per-user calendar feed (migration 0041).
  *
  * The link is a secret: 32 random bytes, looked up by SHA-256 hash.
  * The feed route runs with the service role (calendar apps send no

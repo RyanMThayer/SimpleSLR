@@ -1,5 +1,5 @@
--- 0039: PRISMA2020 flow diagram boxes.
--- Run once in the Supabase SQL Editor, after 0038. Safe to re-run.
+-- 0041: PRISMA2020 flow diagram boxes.
+-- Run once in the Supabase SQL Editor, after 0040. Safe to re-run.
 --
 -- The flow diagram follows the box set of the PRISMA2020 R package and
 -- Shiny app (Haddaway et al., 2022, https://doi.org/10.1002/cl2.1230).

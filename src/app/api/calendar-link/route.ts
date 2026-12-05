@@ -4,7 +4,7 @@ import { decryptToken, encryptToken, secretKeyConfigured } from "@/lib/openproje
 import { feedTokenHash, feedUrl, newFeedToken } from "@/lib/calendarFeed";
 
 /**
- * The signed-in user's calendar feed link (migration 0039).
+ * The signed-in user's calendar feed link (migration 0041).
  *   get    the link, created on first use
  *   reset  a new link; the old one stops working at once
  * The token is stored hashed (for the feed's lookup) and encrypted (so
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     if (error) {
       return NextResponse.json({
         error: /calendar_feeds/.test(error.message)
-          ? "Calendar links need migration 0039_schedule_calendar.sql. Run it in the Supabase SQL Editor first."
+          ? "Calendar links need migration 0041_schedule_calendar.sql. Run it in the Supabase SQL Editor first."
           : error.message,
       });
     }

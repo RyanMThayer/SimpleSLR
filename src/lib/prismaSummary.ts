@@ -29,7 +29,7 @@ export type SummaryArm = {
   ftExcluded: number;
   ftExcludedByReason: { label: string; count: number }[];
   ftIncluded: number;
-  /** Other methods besides citation searching (migration 0039 source
+  /** Other methods besides citation searching (migration 0041 source
    * types); absent or zero when every other-methods record is a
    * snowballing hit. */
   websites?: number;

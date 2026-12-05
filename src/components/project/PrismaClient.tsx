@@ -232,7 +232,7 @@ type ArmCounts = {
   ftExcluded: number;
   ftExcludedByReason: { label: string; count: number }[];
   ftIncluded: number;
-  /** Source types (migration 0039): registers sit in the databases arm,
+  /** Source types (migration 0041): registers sit in the databases arm,
    * websites and organizations in the other methods arm. */
   registers: number;
   websites: number;
@@ -292,7 +292,7 @@ function computeCounts(d: Data): Counts {
   const backwardBatchIds = new Set(
     d.batches.filter((b) => b.origin === "snowball_backward").map((b) => b.id)
   );
-  // Source type per batch (0039): websites and organizations belong
+  // Source type per batch (0041): websites and organizations belong
   // to the other methods arm with citation searching.
   const dbById = new Map(d.databases.map((x) => [x.id, x]));
   const batchById = new Map(d.batches.map((b) => [b.id, b]));
@@ -550,7 +550,7 @@ export default function PrismaClient({ project }: { project: Project }) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  // Per-box links and hover text (0039), from a PRISMA2020 CSV import.
+  // Per-box links and hover text (0041), from a PRISMA2020 CSV import.
   const [links, setLinks] = useState<BoxLinks>(project.prisma_links ?? {});
   const [previous, setPrevious] = useState({
     studies: project.previous_studies ?? null,
@@ -1154,7 +1154,7 @@ export default function PrismaClient({ project }: { project: Project }) {
     if (upErr) {
       setCsvMsg(
         upErr.message.includes("prisma_links") || upErr.message.includes("previous_")
-          ? "Run supabase/migrations/0039_prisma2020.sql in the Supabase SQL Editor first, then import again."
+          ? "Run supabase/migrations/0041_prisma2020.sql in the Supabase SQL Editor first, then import again."
           : upErr.message
       );
       return;

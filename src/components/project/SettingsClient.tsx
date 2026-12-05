@@ -40,7 +40,7 @@ export default function SettingsClient({
   const [registration, setRegistration] = useState(project.registration ?? "");
   const [protocolUrl, setProtocolUrl] = useState(project.protocol_url ?? "");
   // Review updates: the previous version's included studies and
-  // reports, for the flow diagram's "Previous studies" column (0039).
+  // reports, for the flow diagram's "Previous studies" column (0041).
   const [prevStudies, setPrevStudies] = useState(
     project.previous_studies != null ? String(project.previous_studies) : ""
   );
@@ -254,7 +254,7 @@ export default function SettingsClient({
     if (protocolUrl.trim() || project.protocol_url) {
       patch.protocol_url = protocolUrl.trim() || null;
     }
-    // Likewise the 0039 columns.
+    // Likewise the 0041 columns.
     const count = (v: string) => {
       const n = parseInt(v, 10);
       return Number.isFinite(n) && n >= 0 ? n : null;
@@ -275,7 +275,7 @@ export default function SettingsClient({
         upErr.message.includes("description")
           ? "Run supabase/migrations/0027_project_setup.sql in the Supabase SQL Editor first, then save again."
           : upErr.message.includes("previous_")
-            ? "Run supabase/migrations/0039_prisma2020.sql in the Supabase SQL Editor first, then save again."
+            ? "Run supabase/migrations/0041_prisma2020.sql in the Supabase SQL Editor first, then save again."
           : upErr.message.includes("registration") ||
               upErr.message.includes("protocol_url")
             ? "Run supabase/migrations/0029_audit_trail.sql in the Supabase SQL Editor first, then save again."

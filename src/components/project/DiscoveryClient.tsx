@@ -609,7 +609,7 @@ export default function DiscoveryClient({
                             : "sm:grid-cols-[minmax(0,14rem)_1fr]"
                         }`}
                       >
-                        {/* PRISMA 2020 source type (0039); hidden until
+                        {/* PRISMA 2020 source type (0041); hidden until
                             the migration adds the column. */}
                         {"source_type" in db && (
                           <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
