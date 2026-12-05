@@ -21,7 +21,7 @@ import { noAutofill } from "@/lib/ui";
 import Link from "next/link";
 import { DEFAULT_PILOT_SIZE, PILOT_SIZES } from "@/lib/pilot";
 import PilotSources from "@/components/project/PilotSources";
-import MethodSources from "@/components/MethodSources";
+import MethodSources, { Cite } from "@/components/MethodSources";
 import ResearchQuestionsCard from "@/components/project/protocol/ResearchQuestionsCard";
 import SearchSetupEditor from "@/components/project/protocol/SearchSetupEditor";
 import EligibilityCriteria from "@/components/project/protocol/EligibilityCriteria";
@@ -514,24 +514,14 @@ export default function SettingsClient({
             <ProtocolGroup title="Eligibility criteria" usedOn="Screening room" href={`/projects/${project.id}/screen`}>
               <div className={panel}>
                 <p className={lead}>
-                  The exclusion criteria are the exclusion reasons: each one
-                  is an exclude button and hotkey in the screening room, and
-                  the reasons the PRISMA diagram counts at full text. A new
-                  review starts with four reasons drawn from the research
-                  question and the practical criteria of language, date of
-                  publication and research design. Papers whose full text
-                  cannot be obtained are not excluded but marked not
-                  retrieved, which PRISMA reports separately.
+                  Each exclusion reason becomes an exclude button in the
+                  screening room. The default reasons follow{" "}
+                  <Cite ids={["kitchenham2007"]} narrative projectId={project.id} />.
                 </p>
                 <EligibilityCriteria
                   projectId={project.id}
                   initialInclusion={project.inclusion_criteria}
                   isOwner={isOwner}
-                />
-                <MethodSources
-                  sources={[
-                    { id: "kitchenham2007", where: "Sections 6.2.1 and 6.2.2" },
-                  ]}
                 />
               </div>
             </ProtocolGroup>
