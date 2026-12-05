@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
+import SectionNav from "@/components/SectionNav";
 import FeatureIcon, { type FeatureIconName } from "@/components/FeatureIcons";
 
 export const metadata: Metadata = {
@@ -210,31 +211,12 @@ export default function GuidePage() {
         {/* Step navigation: a row of chips on small screens, a sticky
             list beside the cards on large ones. */}
         <div className="mt-8 lg:grid lg:grid-cols-[200px_1fr] lg:gap-10">
-          <nav aria-label="Steps" className="mb-8 lg:mb-0">
-            <ol className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-24 lg:flex-col lg:gap-1 lg:overflow-visible">
-              {STEPS.map((s, i) => (
-                <li key={s.id} className="shrink-0">
-                  <a
-                    href={`#${s.id}`}
-                    className="flex items-center gap-2.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:border-teal-300 hover:text-zinc-900 lg:rounded-md lg:border-transparent lg:bg-transparent lg:px-2 lg:hover:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 lg:dark:border-transparent lg:dark:bg-transparent lg:dark:hover:bg-zinc-900"
-                  >
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full border border-teal-700 text-[11px] font-semibold tabular-nums text-teal-700 dark:border-teal-400 dark:text-teal-400">
-                      {i + 1}
-                    </span>
-                    {s.title}
-                  </a>
-                </li>
-              ))}
-              <li className="hidden lg:mt-4 lg:block lg:border-t lg:border-zinc-200 lg:pt-4 dark:lg:border-zinc-800">
-                <a
-                  href="#tools"
-                  className="block rounded-md px-2 py-1.5 text-sm text-zinc-500 hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
-                >
-                  Connecting other tools
-                </a>
-              </li>
-            </ol>
-          </nav>
+          <SectionNav
+            label="Steps"
+            numbered
+            items={STEPS.map((s) => ({ id: s.id, label: s.title }))}
+            footer={[{ id: "tools", label: "Connecting other tools" }]}
+          />
 
           <div className="flex flex-col gap-5">
             {STEPS.map((s, i) => (

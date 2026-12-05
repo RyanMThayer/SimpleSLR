@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import SiteFooter from "@/components/SiteFooter";
-import SiteHeader from "@/components/SiteHeader";
+import LegalPage, { LegalSection } from "@/components/LegalPage";
 import { REFERENCE_GROUPS, formatReference } from "@/lib/references";
 
 export const metadata: Metadata = {
@@ -29,21 +27,11 @@ export default async function ReferencesPage({
       ? sp.project
       : null;
   return (
-    <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
-      <SiteHeader />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
-        {projectId && (
-          <Link
-            href={`/projects/${projectId}/prisma`}
-            className="mb-5 inline-block text-sm text-zinc-500 underline-offset-4 hover:text-zinc-700 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200"
-          >
-            &larr; Back to the report
-          </Link>
-        )}
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-          References
-        </h1>
-        <p className="mt-3 mb-8 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+    <LegalPage
+      title="References"
+      back={projectId ? { label: "Back to the report", fallback: `/projects/${projectId}/prisma` } : undefined}
+      intro={
+        <p>
           SimpleSLR&apos;s workflow is not invented here: each procedure
           follows published systematic literature review methodology,
           from the PRISMA 2020 reporting standard to the Webster and
@@ -54,59 +42,47 @@ export default async function ReferencesPage({
           the procedures your review actually used, so you can carry the
           citations into your manuscript.
         </p>
-        <div className="flex flex-col gap-8">
-          {REFERENCE_GROUPS.map((group) => (
-            <section key={group.title}>
-              <h2 className="mb-3 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-                {group.title}
-              </h2>
-              <ul className="flex flex-col gap-4">
-                {group.refs.map((r) => (
-                  <li
-                    key={r.id}
-                    id={r.id}
-                    className="scroll-mt-24 border-l-2 border-zinc-200 pl-4 dark:border-zinc-800"
-                  >
-                    <p className="text-sm leading-6 text-zinc-800 dark:text-zinc-200">
-                      {r.doi ? (
-                        <>
-                          {formatReference(r).replace(` doi:${r.doi}`, " ")}
-                          <a
-                            className="underline underline-offset-2"
-                            href={`https://doi.org/${r.doi}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            doi:{r.doi}
-                          </a>
-                        </>
-                      ) : r.url ? (
-                        <>
-                          {formatReference(r)}{" "}
-                          <a
-                            className="underline underline-offset-2"
-                            href={r.url}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            link
-                          </a>
-                        </>
-                      ) : (
-                        formatReference(r)
-                      )}
-                    </p>
-                    <p className="mt-1 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400">
-                      {r.note}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </main>
-      <SiteFooter />
-    </div>
+      }
+    >
+      {REFERENCE_GROUPS.map((group) => (
+        <LegalSection key={group.title} heading={group.title}>
+          <ul className="flex flex-col gap-4">
+            {group.refs.map((r) => (
+              <li
+                key={r.id}
+                id={r.id}
+                className="scroll-mt-24 border-l-2 border-zinc-200 pl-4 dark:border-zinc-800"
+              >
+                <p className="text-sm leading-6 text-zinc-800 dark:text-zinc-200">
+                  {r.doi ? (
+                    <>
+                      {formatReference(r).replace(` doi:${r.doi}`, " ")}
+                      <a
+                        className="underline underline-offset-2"
+                        href={`https://doi.org/${r.doi}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        doi:{r.doi}
+                      </a>
+                    </>
+                  ) : r.url ? (
+                    <>
+                      {formatReference(r)}{" "}
+                      <a className="underline underline-offset-2" href={r.url} target="_blank" rel="noreferrer">
+                        link
+                      </a>
+                    </>
+                  ) : (
+                    formatReference(r)
+                  )}
+                </p>
+                <p className="mt-1 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400">{r.note}</p>
+              </li>
+            ))}
+          </ul>
+        </LegalSection>
+      ))}
+    </LegalPage>
   );
 }
