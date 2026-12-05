@@ -51,6 +51,17 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         note: "Item-by-item guidance the Report page's fact sheet rows follow.",
       },
       {
+        id: "haddaway2022",
+        cite: "Haddaway et al. 2022",
+        authors: "Haddaway NR, Page MJ, Pritchard CC, McGuinness LA",
+        year: 2022,
+        title:
+          "PRISMA2020: An R package and Shiny app for producing PRISMA 2020-compliant flow diagrams, with interactivity for optimised digital transparency and Open Synthesis",
+        venue: "Campbell Systematic Reviews 18(2):e1230",
+        doi: "10.1002/cl2.1230",
+        note: "The box set, CSV template and interactive export of the flow diagram follow the PRISMA2020 R package and Shiny app (MIT license), so a team can move its numbers between SimpleSLR and that tool.",
+      },
+      {
         id: "rethlefsen2021",
         cite: "Rethlefsen et al. 2021",
         authors:

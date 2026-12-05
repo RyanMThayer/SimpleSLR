@@ -33,6 +33,8 @@ export const EMPTY_SEARCH_CONFIG: SearchConfig = {
   limits: { languages: "", yearFrom: null, yearTo: null, pubTypes: "", notes: "" },
 };
 
+export type SourceType = "database" | "register" | "website" | "organization";
+
 export type DatabaseKind = "scopus" | "wos" | "ieee" | "pubmed" | "custom";
 
 export type ProjectDatabase = {
@@ -50,6 +52,10 @@ export type ProjectDatabase = {
   /** PRISMA-S item 8: the exact search string as run in this database,
    * pasted after the search. Absent before migration 0029. */
   search_string?: string | null;
+  /** PRISMA 2020 source type: registers sit beside databases; websites
+   * and organizations count under "other methods". Absent before
+   * migration 0039 (reads as database). */
+  source_type?: SourceType;
   position: number;
   created_at: string;
 };
@@ -109,6 +115,13 @@ export type Project = {
   registration?: string | null;
   protocol_url?: string | null;
   /** Snowballing stopping rule; absent before migration 0035 (reads as saturation). */
+  /** Review updates: studies and reports included in the previous
+   * version (PRISMA 2020 "previous studies"); absent before 0039. */
+  previous_studies?: number | null;
+  previous_reports?: number | null;
+  /** Per-box links and hover text for the interactive diagram, keyed by
+   * PRISMA2020 CSV data name; absent before 0039. */
+  prisma_links?: Record<string, { url?: string; tooltip?: string }> | null;
   snowball_rule?: "fixed" | "saturation" | "manual" | null;
   snowball_rounds?: number | null;
   snowball_done_at?: string | null;
