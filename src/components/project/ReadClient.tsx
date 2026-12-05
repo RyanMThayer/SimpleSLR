@@ -21,10 +21,11 @@ import AwaitingNote from "@/components/project/AwaitingNote";
 import { fetchResolutions, resKey } from "@/lib/resolutions";
 import { signedFulltextUrl } from "@/lib/fulltext";
 import { buildAnchor, findAnchor, snapToWords } from "@/lib/anchors";
-import { cleanQuote } from "@/lib/concepts";
+import { cleanQuote, treeOrder } from "@/lib/concepts";
 import ApiKeyInfoModal from "@/components/project/ApiKeyInfoModal";
 import AppraisalCard from "@/components/project/AppraisalCard";
 import ExtractionCard from "@/components/project/ExtractionCard";
+import PaperMemos from "@/components/project/PaperMemos";
 import { systemPrompt, vocabBlock } from "@/lib/aipass";
 import {
   AI_MODELS,
@@ -1743,6 +1744,11 @@ export default function ReadClient({
             label: "Concept matrix",
             active: false,
           },
+          {
+            href: `/projects/${project.id}/concepts/check`,
+            label: "Coding check",
+            active: false,
+          },
         ]}
       />
       <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -2141,6 +2147,14 @@ export default function ReadClient({
                 recordId={current.id}
               />
             )}
+            {current && (
+              <PaperMemos
+                key={`memos-${current.id}`}
+                projectId={project.id}
+                userId={userId}
+                recordId={current.id}
+              />
+            )}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                 This paper&apos;s column
@@ -2151,13 +2165,16 @@ export default function ReadClient({
                   below; concepts emerge as you read.
                 </p>
               )}
-              {concepts.map((c, i) => {
+              {treeOrder(concepts).map(({ concept: c, depth }) => {
+                // Colors follow creation order, as in the highlights.
+                const i = conceptIndex.get(c.id) ?? 0;
                 const n = countByConcept.get(c.id) ?? 0;
                 const checked = taggedConcepts.has(c.id) || n > 0;
                 return (
                   <div
                     key={c.id}
                     className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    style={depth > 0 ? { marginLeft: `${Math.min(depth, 4) * 0.75}rem` } : undefined}
                   >
                     <button
                       onClick={() => toggleTag(c)}
