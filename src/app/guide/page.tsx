@@ -75,7 +75,11 @@ const STEPS: Step[] = [
         <b>Optional modules.</b> Turn on source quality appraisal if your
         protocol calls for it.
       </>,
-      "Add the research questions on the project page. Team, screening quotas and API keys stay editable in Project settings.",
+      <>
+        <b>Schedule.</b> Owners set a due date and assignee per stage in
+        Project settings › Team › Schedule.
+      </>,
+      "Add the research questions on the project page. Team, screening options and API keys stay editable in Project settings.",
     ],
   },
   {
@@ -101,6 +105,12 @@ const STEPS: Step[] = [
     summary: "Title and abstract, then full text, from the keyboard.",
     points: [
       <>
+        <b>Pilot round (optional).</b> All reviewers screen the same random
+        sample of 20 to 50 records blind, then compare decisions and
+        agreement <Cite ids={["kitchenham2007"]} />. Pilot decisions do not
+        count toward the PRISMA flow.
+      </>,
+      <>
         <b>Independent screening.</b> Each record gets the set number of
         decisions from reviewers who cannot see each other&apos;s calls.
         Disagreements become conflicts the team resolves, each resolution is
@@ -115,6 +125,15 @@ const STEPS: Step[] = [
         tools and can be restored. Validate mode replays the prescreen on
         records your team already screened and reports what it would have
         done.
+      </>,
+      <>
+        <b>Exclusion reasons</b> are edited in Project settings › Review
+        protocol, each with its own key.
+      </>,
+      <>
+        <b>Highlight keywords.</b> In the screening room, include terms show
+        green and exclude terms red. They can be suggested from the search
+        string and never decide a record.
       </>,
     ],
     extra: KeyLegend,
@@ -154,14 +173,25 @@ const STEPS: Step[] = [
     id: "synthesize",
     title: "Synthesize",
     icon: "concepts",
-    where: "Reading room · Concept matrix",
-    summary: "Code passages in the PDF and build the concept matrix.",
+    where: "Reading room · Concept matrix · Coding check",
+    summary: "Code passages in the PDF, extract data and build the concept matrix.",
     points: [
       "Select a passage in the PDF and assign it to a concept.",
       "Excerpts become highlights the whole team sees.",
       <>
         The concept matrix collects excerpts by concept and paper{" "}
         <Cite ids={["websterwatson2002"]} />.
+      </>,
+      <>
+        <b>Codebook.</b> Give each concept a definition and rules for
+        assigning it, group concepts under parent concepts, and mark quotes
+        as examples. Dated memos go on concepts, papers or a project diary,
+        and concept changes are logged <Cite ids={["bandara2015"]} />.
+      </>,
+      <>
+        <b>Coding check.</b> Two or more coders code the same random sample
+        of papers on their own, and agreement is reported per concept. This
+        coding does not enter the concept matrix.
       </>,
       <>
         <b>With AI on:</b> the AI proposes excerpts for your concepts. Each
@@ -172,6 +202,13 @@ const STEPS: Step[] = [
         <b>With appraisal on:</b> rate each included study against your
         checklist.
       </>,
+      <>
+        <b>With data extraction on:</b> fill in a form the team defines for
+        each included study. A starter form holds the 14 dimensions of{" "}
+        <Cite ids={["bandara2015"]} narrative location="Figure 2" /> and a
+        notes field. One reviewer extracts, a second checks, or two or more
+        extract independently and agree on a consensus.
+      </>,
     ],
   },
   {
@@ -181,9 +218,22 @@ const STEPS: Step[] = [
     where: "Report",
     summary: "What the methods section needs, generated from your review.",
     points: [
-      "PRISMA 2020 flow diagram drawn from your counts.",
+      <>
+        PRISMA 2020 flow diagram drawn from your counts{" "}
+        <Cite ids={["page2021", "haddaway2022"]} />. Click a box to list its
+        records.
+      </>,
+      "Diagram as editable PowerPoint, SVG, PNG, PDF or interactive HTML. The PRISMA2020 CSV opens in the PRISMA2020 R package and Shiny app, and can be imported back to add links and hover text.",
       "A methods summary of the procedures you used, with citations.",
-      "Exports: diagram (PNG), screening log (CSV), included studies (BibTeX) and a full backup.",
+      "With data extraction on: a table of study characteristics and a cross-tabulation of choice fields and concepts.",
+      <>
+        Exports: included studies (RIS, BibTeX), all records and the
+        screening log (CSV), and a full backup. See{" "}
+        <Link href="/guide/export" className={link}>
+          Exporting to other tools
+        </Link>
+        .
+      </>,
     ],
   },
 ];
@@ -309,6 +359,12 @@ export default function GuidePage() {
                       icon: "openproject",
                       title: "Connecting OpenProject",
                       body: "Link a review to a work package and keep its progress up to date.",
+                    },
+                    {
+                      href: "/guide/export",
+                      icon: "prisma",
+                      title: "Exporting to other tools",
+                      body: "Citations as RIS or BibTeX for EndNote, Citavi and others; decisions and extracted data as CSV.",
                     },
                   ] as const
                 ).map((t) => (
