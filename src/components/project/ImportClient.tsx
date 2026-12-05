@@ -1,5 +1,6 @@
 "use client";
 
+import BrandMark from "@/components/BrandMark";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { parseRis } from "@/lib/ris";
@@ -369,12 +370,14 @@ export default function ImportClient({
             From a file
           </button>
           {zoteroOn && (
-            <button type="button" onClick={() => chooseSource("zotero")} className={toggleCls(source === "zotero")}>
+            <button type="button" onClick={() => chooseSource("zotero")} className={`${toggleCls(source === "zotero")} inline-flex items-center gap-1.5`}>
+              <BrandMark name="zotero" size={14} plain />
               From Zotero
             </button>
           )}
           {mendeleyOn && (
-            <button type="button" onClick={() => chooseSource("mendeley")} className={toggleCls(source === "mendeley")}>
+            <button type="button" onClick={() => chooseSource("mendeley")} className={`${toggleCls(source === "mendeley")} inline-flex items-center gap-1.5`}>
+              <BrandMark name="mendeley" size={14} plain />
               From Mendeley
             </button>
           )}

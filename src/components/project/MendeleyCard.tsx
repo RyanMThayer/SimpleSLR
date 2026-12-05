@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import BrandMark from "@/components/BrandMark";
 import { createClient } from "@/lib/supabase/client";
 import SendAllRecordsToggle from "./SendAllRecordsToggle";
 import { mApi } from "@/lib/mendeley/clientApi";
@@ -246,7 +247,10 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
 
   const header = (
     <div>
-      <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">Mendeley</h2>
+      <h2 className="mb-1 flex items-center gap-2 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
+        <BrandMark name="mendeley" />
+        Mendeley
+      </h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
         The same as Zotero, for teams that use Mendeley: import records from Mendeley collections and keep them in
         sync, get Mendeley PDFs, tags and notes in the review, and send decisions, codes and the included studies

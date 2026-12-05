@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import BrandMark from "@/components/BrandMark";
 import { createClient } from "@/lib/supabase/client";
 import {
   STAGES,
@@ -319,7 +320,10 @@ export default function OpenProjectCard({
 
   const header = (
     <div>
-      <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">OpenProject</h2>
+      <h2 className="mb-1 flex items-center gap-2 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
+        <BrandMark name="openproject" />
+        OpenProject
+      </h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
         Link this review to one &ldquo;Literature review&rdquo; work package in OpenProject. Dates and assignees
         come from OpenProject; SimpleSLR keeps the progress up to date there.{" "}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import BrandMark from "@/components/BrandMark";
 import { createClient } from "@/lib/supabase/client";
 import SendAllRecordsToggle from "./SendAllRecordsToggle";
 import { zApi } from "@/lib/zotero/clientApi";
@@ -266,7 +267,10 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
 
   const header = (
     <div>
-      <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">Zotero</h2>
+      <h2 className="mb-1 flex items-center gap-2 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">
+        <BrandMark name="zotero" />
+        Zotero
+      </h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
         Import records from Zotero collections and keep them in sync, get Zotero PDFs, tags and notes in the
         review, and send decisions, codes and the included studies back to Zotero. Use a group library so the

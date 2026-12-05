@@ -57,6 +57,13 @@ const FEATURES: {
     cta: "See the setup guide",
   },
   {
+    icon: "mendeley",
+    title: "Works with Mendeley",
+    body: "The same for teams that use Mendeley: import collections and keep them in sync, read PDFs, tags and notes, and send decisions, codes and included studies back to a private group. A review links to Zotero or Mendeley, not both.",
+    href: "/guide/mendeley",
+    cta: "See the setup guide",
+  },
+  {
     icon: "privacy",
     title: "Privacy and data handling",
     body: "Your data is hosted in the EU, the site serves no ads, and it uses only cookieless, aggregate page view statistics. API keys are stored only in your browser, uploaded PDFs are visible only to your project team, review data exports as CSV at any time, and you can delete a review or your account whenever you like.",
