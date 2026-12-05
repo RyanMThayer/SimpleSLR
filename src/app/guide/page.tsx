@@ -294,7 +294,7 @@ export default function GuidePage() {
                     },
                     {
                       href: "/guide/mendeley",
-                      icon: "zotero",
+                      icon: "mendeley",
                       title: "Connecting Mendeley",
                       body: "The same as Zotero for Mendeley users: folders, PDFs, notes and decisions in a private group.",
                     },
