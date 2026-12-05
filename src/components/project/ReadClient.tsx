@@ -641,6 +641,16 @@ export default function ReadClient({
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [scale, setScale] = useState(1.3);
+  // Full screen reading: the viewer and concept rail cover the window.
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => {
+    if (!fullScreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullScreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullScreen]);
   const [pdfBusy, setPdfBusy] = useState(false);
   const pageTexts = useRef<Map<number, string>>(new Map());
   const pageEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
@@ -1899,7 +1909,13 @@ export default function ReadClient({
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
           <AwaitingNote count={awaitingCount} />
-          <div className="flex min-h-0 flex-1 gap-4">
+          <div
+            className={
+              fullScreen
+                ? "fixed inset-0 z-10 flex gap-4 bg-zinc-50 p-4 dark:bg-zinc-950"
+                : "flex min-h-0 flex-1 gap-4"
+            }
+          >
           {/* ---------------- Paper viewport ---------------- */}
           <div
             ref={(el) => {
@@ -1908,7 +1924,7 @@ export default function ReadClient({
             }}
             onMouseUp={handleViewportMouseUp}
             className="relative min-w-0 flex-1 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-100 p-3 dark:border-zinc-800 dark:bg-zinc-950"
-            style={{ maxHeight: "calc(100vh + 40px)" }}
+            style={fullScreen ? undefined : { maxHeight: "calc(100vh - 175px)" }}
           >
             {!current?.fulltext_path ? (
               <div className="mx-auto max-w-xl rounded-xl border border-zinc-200 bg-white p-6 text-sm leading-6 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
@@ -1974,6 +1990,13 @@ export default function ReadClient({
                     title="Fit page width"
                   >
                     Fit
+                  </button>
+                  <button
+                    onClick={() => setFullScreen((f) => !f)}
+                    className="rounded-md px-2 text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    title={fullScreen ? "Exit full screen (Esc)" : "Use the whole window for reading"}
+                  >
+                    {fullScreen ? "Exit full screen" : "Full screen"}
                   </button>
                 </div>
               </div>
