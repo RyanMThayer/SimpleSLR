@@ -403,9 +403,9 @@ export default function ZoteroCard({ projectId, userId }: { projectId: string; u
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
                 <li>
                   Subcollections follow the PRISMA flow, and each holds the records of the next: 
-                  {Object.values(STAGE_COLLECTIONS).join(", ")}. The first is filled only when the option below is on.
+                  {Object.values(STAGE_COLLECTIONS).join(", ")}. The first is left out when the option below is off.
                 </li>
-                <li>Studies that passed title and abstract but are not in Zotero yet (for example from snowballing) are added.</li>
+                <li>Records not in Zotero yet (for example from snowballing) are added; with the option off, only those that passed title and abstract.</li>
                 <li>Exclusion reasons stay as tags. Older &ldquo;Excluded at&rdquo; collections are no longer updated; you can delete them.</li>
                 <li>Tags starting &ldquo;SLR&rdquo; hold the decision, exclusion reason and concept codes.</li>
                 <li>Your PDFs are attached when Zotero has none, and a note holds your codes and excerpts.</li>

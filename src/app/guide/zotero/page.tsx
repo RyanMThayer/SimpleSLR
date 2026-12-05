@@ -83,9 +83,10 @@ export default function ZoteroHelpPage() {
             <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection whose subcollections follow the
             PRISMA 2020 flow diagram, each holding the records of the next. <i>2 Full texts assessed</i> holds every
             study that passed title and abstract screening, your full-text reading list. <i>3 Studies included</i>{" "}
-            holds the included studies, ready to cite from Word or LibreOffice. <i>1 Records screened</i> holds every screened record and is created only when an owner ticks{" "}
-            <i>Also send records excluded at title and abstract</i>; it is off by default because it can mean
-            thousands of items. Exclusion reasons are kept as tags.
+            holds the included studies, ready to cite from Word or LibreOffice. <i>1 Records screened</i> holds every
+            screened record, including those excluded at title and abstract. An owner can leave it out by unticking{" "}
+            <i>Also send records excluded at title and abstract</i>, for example to keep a large search out of a
+            shared library. Exclusion reasons are kept as tags.
           </li>
           <li>
             <b>Tags.</b> Decisions (<code className={code}>SLR: included</code>,{" "}
@@ -101,7 +102,7 @@ export default function ZoteroHelpPage() {
             <b>A note</b> on each coded study with its concept codes and the excerpts quoted in the reading room.
           </li>
           <li>
-            Studies that passed title and abstract screening (or, with that option on, any screened record) but
+            Screened records (or, with that option off, only studies that passed title and abstract screening) that
             are not in Zotero yet, such as papers found by snowballing, are created there, tagged{" "}
             <code className={code}>SimpleSLR</code>. Studies imported from Zotero are reused, never copied.
           </li>

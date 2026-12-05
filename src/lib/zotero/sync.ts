@@ -156,7 +156,7 @@ async function projectRow(supabase: SupabaseClient, projectId: string) {
     .eq("id", projectId)
     .single();
   if (error || !data) throw new Error(error?.message ?? "Review not found.");
-  // refs_send_all arrives with migration 0043; missing means off.
+  // refs_send_all arrives with migration 0043; missing means on, the default.
   return data as { id: string; required_opinions_ta: number; required_opinions_ft: number; refs_send_all?: boolean };
 }
 
@@ -494,7 +494,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
     const conceptLabel = new Map(concepts.map((c) => [c.id, c.label]));
     const includedIds = [...states].filter(([, s]) => s.outcome === "included").map(([id]) => id);
 
-    const sendAll = project.refs_send_all === true;
+    const sendAll = project.refs_send_all !== false;
     const cols = await ensureCollections(z, link, sendAll);
     await recordSync(supabase, projectId, {
       parent_collection_key: cols.parent,

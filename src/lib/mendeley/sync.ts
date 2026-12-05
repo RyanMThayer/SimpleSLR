@@ -188,7 +188,7 @@ async function projectRow(supabase: SupabaseClient, projectId: string) {
     .eq("id", projectId)
     .single();
   if (error || !data) throw new Error(error?.message ?? "Review not found.");
-  // refs_send_all arrives with migration 0043; missing means off.
+  // refs_send_all arrives with migration 0043; missing means on, the default.
   return data as { id: string; required_opinions_ta: number; required_opinions_ft: number; refs_send_all?: boolean };
 }
 
@@ -491,7 +491,7 @@ export async function pushToMendeley(supabase: SupabaseClient, projectId: string
     const conceptLabel = new Map(concepts.map((c) => [c.id, c.label]));
     const includedIds = [...states].filter(([, s]) => s.outcome === "included").map(([id]) => id);
 
-    const sendAll = project.refs_send_all === true;
+    const sendAll = project.refs_send_all !== false;
     // Folders: skipped quietly if Mendeley refuses them for this library.
     let folders: Folders | null = null;
     if (caps.folders !== false) {
