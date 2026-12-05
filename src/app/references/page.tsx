@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import LegalPage, { LegalSection } from "@/components/LegalPage";
-import { REFERENCE_GROUPS, formatReference } from "@/lib/references";
+import { ApaReference } from "@/components/MethodSources";
+import { REFERENCE_GROUPS } from "@/lib/references";
 
 export const metadata: Metadata = {
   title: "References · SimpleSLR",
@@ -40,7 +41,8 @@ export default async function ReferencesPage({
           sources the process is built on, grouped by what they ground in
           the tool. The Report page inside a project cites them next to
           the procedures your review actually used, so you can carry the
-          citations into your manuscript.
+          citations into your manuscript. Entries follow APA style,
+          7th edition.
         </p>
       }
     >
@@ -48,36 +50,11 @@ export default async function ReferencesPage({
         <LegalSection key={group.title} heading={group.title}>
           <ul className="flex flex-col gap-4">
             {group.refs.map((r) => (
-              <li
-                key={r.id}
-                id={r.id}
-                className="scroll-mt-24 border-l-2 border-zinc-200 pl-4 dark:border-zinc-800"
-              >
-                <p className="text-sm leading-6 text-zinc-800 dark:text-zinc-200">
-                  {r.doi ? (
-                    <>
-                      {formatReference(r).replace(` doi:${r.doi}`, " ")}
-                      <a
-                        className="underline underline-offset-2"
-                        href={`https://doi.org/${r.doi}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        doi:{r.doi}
-                      </a>
-                    </>
-                  ) : r.url ? (
-                    <>
-                      {formatReference(r)}{" "}
-                      <a className="underline underline-offset-2" href={r.url} target="_blank" rel="noreferrer">
-                        link
-                      </a>
-                    </>
-                  ) : (
-                    formatReference(r)
-                  )}
+              <li key={r.id} id={r.id} className="scroll-mt-24">
+                <p className="pl-6 -indent-6 text-sm leading-6 text-zinc-800 dark:text-zinc-200">
+                  <ApaReference reference={r} />
                 </p>
-                <p className="mt-1 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400">{r.note}</p>
+                <p className="mt-1 pl-6 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400">{r.note}</p>
               </li>
             ))}
           </ul>

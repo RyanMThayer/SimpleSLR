@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Cite } from "@/components/MethodSources";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import SiteFooter from "@/components/SiteFooter";
@@ -158,7 +159,10 @@ const STEPS: Step[] = [
     points: [
       "Select a passage in the PDF and assign it to a concept.",
       "Excerpts become highlights the whole team sees.",
-      "The concept matrix collects excerpts by concept and paper (Webster & Watson, 2002).",
+      <>
+        The concept matrix collects excerpts by concept and paper{" "}
+        <Cite ids={["websterwatson2002"]} />.
+      </>,
       <>
         <b>With AI on:</b> the AI proposes excerpts for your concepts. Each
         quote must appear verbatim in the paper&apos;s text or it is

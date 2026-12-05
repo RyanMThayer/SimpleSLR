@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Cite } from "@/components/MethodSources";
 import Image from "next/image";
 import Link from "next/link";
 import LegalPage, { LegalSection } from "@/components/LegalPage";
@@ -19,8 +20,9 @@ export default function AboutPage() {
           SimpleSLR is a free tool for conducting systematic literature
           reviews, built for Information Systems and digital government
           research. It follows published review methodology, from PRISMA
-          2020 reporting (Page et al., 2021) to snowballing (Wohlin, 2014)
-          and concept-centric synthesis (Webster &amp; Watson, 2002), and it
+          2020 reporting <Cite ids={["page2021"]} /> to snowballing{" "}
+          <Cite ids={["wohlin2014"]} />{" "}
+          and concept-centric synthesis <Cite ids={["websterwatson2002"]} />, and it
           logs each decision so the methods section can be written from
           the record. The{" "}
           <Link href="/references" className={link}>

@@ -23,7 +23,8 @@ import {
   overruledAiRemovals,
 } from "@/lib/auditLog";
 import { stageKappa } from "@/lib/kappa";
-import { refById } from "@/lib/references";
+import { citeNarrative, refById } from "@/lib/references";
+import { Cite } from "@/components/MethodSources";
 import {
   pilotMethodsSentence,
   pilotStats,
@@ -35,18 +36,7 @@ import {
 function Sources({ ids, projectId }: { ids: string[]; projectId: string }) {
   return (
     <p className="mt-1 font-sans text-[12.5px] leading-5 text-zinc-500 dark:text-zinc-400">
-      Sources:{" "}
-      {ids.map((id, i) => (
-        <Fragment key={id}>
-          {i > 0 && "; "}
-          <a
-            href={`/references?from=report&project=${projectId}#${id}`}
-            className="underline underline-offset-2"
-          >
-            {refById(id).cite}
-          </a>
-        </Fragment>
-      ))}
+      Sources: <Cite ids={ids} projectId={projectId} />
     </p>
   );
 }
@@ -1680,7 +1670,7 @@ export default function PrismaClient({ project }: { project: Project }) {
                   Y yes · P partly · N no · ? unclear · n/a not
                   applicable.
                   {appraisalScored &&
-                    " Score follows Kitchenham and Charters (2007): Yes 1, Partly 0.5, No and Unclear 0, out of the questions that apply."}{" "}
+                    ` Score follows ${citeNarrative(refById("kitchenham2007"))}: Yes 1, Partly 0.5, No and Unclear 0, out of the questions that apply.`}{" "}
                   Study notes are included in the CSV export below.
                 </p>
               </div>
@@ -1917,8 +1907,14 @@ export default function PrismaClient({ project }: { project: Project }) {
                     Critical appraisal
                   </h3>
                   <p>
-                    Following Kitchenham and Charters (2007, section
-                    6.3), each study read in full is assessed against a
+                    Following{" "}
+                    <Cite
+                      ids={["kitchenham2007"]}
+                      narrative
+                      location="section 6.3"
+                      projectId={project.id}
+                    />
+                    , each study read in full is assessed against a
                     quality checklist
                     {project.appraisal_instrument
                       ? ` (${project.appraisal_instrument})`

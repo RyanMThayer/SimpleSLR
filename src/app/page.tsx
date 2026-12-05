@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Cite } from "@/components/MethodSources";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import FeatureIcon, { type FeatureIconName } from "@/components/FeatureIcons";
@@ -103,9 +104,9 @@ export default function Home() {
             SimpleSLR is a free (and soon open-source), collaborative
             environment for conducting systematic literature reviews, built for Information Systems and
             digital government research. It supports title/abstract and
-            full-text screening reported to PRISMA 2020 (Page et al., 2021),
-            backward and forward snowballing (Wohlin, 2014), and
-            concept-centric synthesis (Webster &amp; Watson, 2002), and it
+            full-text screening reported to PRISMA 2020 <Cite ids={["page2021"]} />,
+            backward and forward snowballing <Cite ids={["wohlin2014"]} />, and
+            concept-centric synthesis <Cite ids={["websterwatson2002"]} />, and it
             logs every decision for the methods section.
           </p>
           {configured ? (
