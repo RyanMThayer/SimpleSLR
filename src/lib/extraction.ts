@@ -62,38 +62,98 @@ export type ExtractionPresetField = {
  * notes Kitchenham and Charters (2007, section 6.4.2) list among the
  * standard information of every form (the other standard items,
  * reviewer, date and bibliographic details, SimpleSLR records
- * itself). Bandara et al. give no answer options or definitions, so
- * every field is free text and the team writes the definitions its
- * review needs. Domain fields such as country or government level
- * are added by the team from its review questions (Kitchenham and
- * Charters 2007, section 6.4.1).
+ * itself). Definitions follow the authors' description of each
+ * dimension (pp. 168-169). Research methodology and epistemology are
+ * single choice with the categories listed on p. 168; everything else
+ * is free text, as the paper gives no categories for it. Domain
+ * fields such as country or government level are added by the team
+ * from its review questions (Kitchenham and Charters 2007, 6.4.1).
  */
-const BANDARA_DIMENSIONS = [
-  "Definitions",
-  "Key characteristics",
-  "Objectives",
-  "Historical analysis",
-  "Antecedents",
-  "Success factors",
-  "Challenges",
-  "Consequences",
-  "Research methodologies",
-  "Research methods",
-  "Epistemologies",
-  "Theories",
-  "Contexts of studies",
-  "Future work",
+const BANDARA = { id: "bandara2015", where: "Figure 2, pp. 167-169" };
+
+const BANDARA_DIMENSIONS: Omit<ExtractionPresetField, "source">[] = [
+  {
+    label: "Definitions",
+    definition: "How the study defines the topic under investigation.",
+    kind: "long_text",
+  },
+  {
+    label: "Key characteristics",
+    definition:
+      "Characteristics the study gives the topic that position it and set it apart from similar topics. Add sub-categories where needed.",
+    kind: "long_text",
+  },
+  {
+    label: "Objectives",
+    definition:
+      "The objectives of the phenomenon studied, from a research or a practical view: why it is pursued.",
+    kind: "long_text",
+  },
+  {
+    label: "Historical analysis",
+    definition: "What the study shows about the roots of the topic and past trends.",
+    kind: "long_text",
+  },
+  {
+    label: "Antecedents",
+    definition: "Antecedents or requirements of the phenomenon reported in the study.",
+    kind: "long_text",
+  },
+  {
+    label: "Success factors",
+    definition: "Success factors reported in the study.",
+    kind: "long_text",
+  },
+  {
+    label: "Challenges",
+    definition: "Challenges related to the topic reported in the study.",
+    kind: "long_text",
+  },
+  {
+    label: "Consequences",
+    definition: "Consequences of the phenomenon reported in the study, such as those of an implementation.",
+    kind: "long_text",
+  },
+  {
+    label: "Research methodologies",
+    definition:
+      "The strategy of inquiry used to answer the research question.",
+    kind: "single",
+    options: ["Quantitative", "Qualitative", "Mixed", "Design science", "Conceptual"],
+  },
+  {
+    label: "Research methods",
+    definition:
+      "The research methods used, for example survey, experiment, case study or ethnography.",
+    kind: "long_text",
+  },
+  {
+    label: "Epistemologies",
+    definition: "The epistemological perspective of the study: its authors' beliefs about knowledge.",
+    kind: "single",
+    options: ["Post-positivist", "Positivist", "Interpretive", "Critical"],
+  },
+  {
+    label: "Theories",
+    definition: "The theories the study applies.",
+    kind: "long_text",
+  },
+  {
+    label: "Contexts of studies",
+    definition:
+      "The concrete context of the study, such as its setting, industry sector and timeframe. Which aspects to record depends on the review's goals.",
+    kind: "long_text",
+  },
+  {
+    label: "Future work",
+    definition:
+      "Directions for future research the study states, usually in its last section.",
+    kind: "long_text",
+  },
 ];
 
 export const STARTER_FORM: ExtractionPresetField[] = [
-  ...BANDARA_DIMENSIONS.map(
-    (label): ExtractionPresetField => ({
-      label,
-      definition: null,
-      kind: "long_text",
-      source: { id: "bandara2015", where: "Figure 2, p. 167" },
-    })
-  ),
+  ...BANDARA_DIMENSIONS.map((f) => ({ ...f, source: BANDARA })),
   {
     label: "Notes",
     definition: "Space for additional notes on the study.",

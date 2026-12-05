@@ -178,7 +178,7 @@ export const REFERENCE_GROUPS: ReferenceGroup[] = [
         volume: "37",
         pages: "Article 8",
         doi: "10.17705/1CAIS.03708",
-        note: "Treats an IS literature review as qualitative analysis of the papers as data. The starter data extraction form reproduces its pre-coding scheme (Figure 2, p. 167): 14 dimensions the authors present as a base for most IS literature reviews, to be adapted. Its call for coding checks between at least two researchers (p. 165) backs independent dual extraction.",
+        note: "Treats an IS literature review as qualitative analysis of the papers as data. The starter data extraction form reproduces its pre-coding scheme (Figure 2, p. 167): 14 dimensions the authors present as a base for most IS literature reviews, to be adapted, with each field defined as the authors describe it (pp. 168–169) and the categories they list for research methodology and epistemology (p. 168). Its call for coding checks between at least two researchers (p. 165) backs independent dual extraction.",
       },
     ],
   },

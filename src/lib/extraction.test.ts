@@ -104,7 +104,17 @@ describe("value helpers", () => {
     expect(STARTER_FORM.length).toBe(15);
     expect(STARTER_FORM.filter((f) => f.source.id === "bandara2015").length).toBe(14);
     expect(STARTER_FORM[14].label).toBe("Notes");
+    const byLabel = new Map(STARTER_FORM.map((f) => [f.label, f]));
+    expect(byLabel.get("Research methodologies")?.options).toEqual([
+      "Quantitative", "Qualitative", "Mixed", "Design science", "Conceptual",
+    ]);
+    expect(byLabel.get("Epistemologies")?.options).toEqual([
+      "Post-positivist", "Positivist", "Interpretive", "Critical",
+    ]);
+    // Only the two dimensions the paper gives categories for are choices.
+    expect(STARTER_FORM.filter((f) => f.kind !== "long_text").length).toBe(2);
     for (const f of STARTER_FORM) {
+      expect(f.definition?.length).toBeGreaterThan(0);
       if (f.kind === "single" || f.kind === "multi") {
         expect(f.options?.length).toBeGreaterThan(1);
       }
