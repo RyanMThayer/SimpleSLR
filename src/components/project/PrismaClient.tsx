@@ -865,13 +865,28 @@ export default function PrismaClient({ project }: { project: Project }) {
     );
   }
 
+  /** Each study's final extracted data as one line, for RIS N1 and BibTeX note. */
+  function extractionNotes(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!data || !extractionStudies) return out;
+    for (const { record, ex } of extractionStudies) {
+      if (ex.state !== "final") continue;
+      const parts = data.extractionFields
+        .map((f, i) => [f.label, formatValue(ex.cells[i])] as const)
+        .filter(([, v]) => v)
+        .map(([l, v]) => `${l}: ${v}`);
+      if (parts.length) out.set(record.id, `SimpleSLR extracted data. ${parts.join(". ")}`);
+    }
+    return out;
+  }
+
   function exportRis(which: "ta" | "ft") {
     if (!data || !counts) return;
     const ids = which === "ta" ? counts.taRecordIds : counts.ftRecordIds;
     const recs = data.records.filter((r) => ids.has(r.id));
     downloadFile(
       `${base}-included-${which === "ta" ? "title-abstract" : "full-text"}.ris`,
-      buildRis(recs),
+      buildRis(recs, extractionNotes()),
       "application/x-research-info-systems"
     );
   }
@@ -882,7 +897,7 @@ export default function PrismaClient({ project }: { project: Project }) {
     const recs = data.records.filter((r) => ids.has(r.id));
     downloadFile(
       `${base}-included-${which === "ta" ? "title-abstract" : "full-text"}.bib`,
-      buildBibtex(recs),
+      buildBibtex(recs, extractionNotes()),
       "application/x-bibtex"
     );
   }
@@ -1954,7 +1969,8 @@ export default function PrismaClient({ project }: { project: Project }) {
             </h2>
             <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
               The RIS and BibTeX files import directly into Zotero, Mendeley,
-              or a LaTeX bibliography for full text reading and citing. The
+              or a LaTeX bibliography for full text reading and citing. Each
+              study&apos;s final extracted data goes with it as a note. The
               backup JSON contains the complete project; download one after
               every serious screening session.
               The concept matrix and excerpt CSVs live beside the matrix on
