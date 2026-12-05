@@ -25,7 +25,6 @@ import MethodSources from "@/components/MethodSources";
 import ResearchQuestionsCard from "@/components/project/protocol/ResearchQuestionsCard";
 import SearchSetupEditor from "@/components/project/protocol/SearchSetupEditor";
 import EligibilityCriteria from "@/components/project/protocol/EligibilityCriteria";
-import HighlightingCard from "@/components/project/HighlightingCard";
 import { hydrateConfig } from "@/lib/searchQuery";
 import type { SearchConfig } from "@/lib/types";
 
@@ -524,17 +523,6 @@ export default function SettingsClient({
                   initialInclusion={project.inclusion_criteria}
                   isOwner={isOwner}
                 />
-              </div>
-            </ProtocolGroup>
-
-            <ProtocolGroup title="Highlight keywords" usedOn="Screening room" href={`/projects/${project.id}/screen`}>
-              <div className={panel}>
-                <p className={lead}>
-                  Marked in titles and abstracts while screening: include
-                  terms in green, exclude terms in red. A reading aid only;
-                  they never decide a record.
-                </p>
-                <HighlightingCard project={project} alwaysOpen canEdit={isOwner} />
               </div>
             </ProtocolGroup>
 

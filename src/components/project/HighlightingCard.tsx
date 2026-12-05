@@ -12,24 +12,20 @@ import type { Project, SearchConfig } from "@/lib/types";
  * screening room's sidebar. Include terms show green in titles and
  * abstracts, exclude terms red. "Suggest from search string" seeds
  * both lists from the Discovery page's search strategy and never
- * clobbers manual terms; nothing is saved until Save. The same card
- * sits in Settings > Review protocol (always open there); the two
- * reload each other after a save.
+ * clobbers manual terms; nothing is saved until Save. Other open
+ * screening rooms (other tabs, teammates) reload after a save.
  */
 export default function HighlightingCard({
   project,
   onSaved,
-  alwaysOpen = false,
   canEdit = true,
 }: {
   project: Project;
   onSaved?: (include: string[], exclude: string[]) => void;
-  /** Settings shows the fields without the show/hide toggle. */
-  alwaysOpen?: boolean;
   canEdit?: boolean;
 }) {
   const from = useId();
-  const [open, setOpen] = useState(alwaysOpen);
+  const [open, setOpen] = useState(false);
   const [includeKw, setIncludeKw] = useState(
     project.include_keywords.join(", ")
   );
@@ -140,32 +136,25 @@ export default function HighlightingCard({
     "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-teal-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50";
 
   return (
-    <div
-      className={
-        alwaysOpen
-          ? ""
-          : "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
-      }
-    >
-      {!alwaysOpen && (
-        <button
-          onClick={() => setOpen(!open)}
-          className="flex w-full items-center justify-between text-sm font-semibold text-zinc-900 dark:text-zinc-50"
-        >
-          Highlighting
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {open ? "hide" : "show"}
-          </span>
-        </button>
-      )}
+    <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between text-[11px] font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400"
+      >
+        Highlight keywords
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+          {open ? "hide" : "show"}
+        </span>
+      </button>
       {open && (
         <fieldset
           disabled={!canEdit}
-          className={`m-0 flex min-w-0 flex-col gap-3 border-0 p-0 ${alwaysOpen ? "" : "mt-3"}`}
+          className="m-0 mt-2 flex min-w-0 flex-col gap-3 border-0 p-0"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-zinc-600 dark:text-zinc-400">
-              Green marks include terms, red marks exclude terms.
+              Green marks include terms, red marks exclude terms. A
+              reading aid only; they never decide a record.
             </span>
             <button
               onClick={suggestFromSearch}
