@@ -557,9 +557,11 @@ function Caret({ open, onClick }: { open: boolean; onClick: () => void }) {
       onClick={onClick}
       aria-expanded={open}
       aria-label={open ? "Hide definition" : "Show definition"}
-      className="w-3 shrink-0 text-[10px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+      className="w-4 shrink-0 text-sm leading-5 text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
     >
-      {open ? "▾" : "▸"}
+      {/* One glyph turned, so open and closed are the same size; the
+          same caret as the app's other menus. */}
+      <span className={`inline-block transition-transform ${open ? "" : "-rotate-90"}`}>▾</span>
     </button>
   );
 }
