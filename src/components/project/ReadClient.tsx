@@ -1908,7 +1908,7 @@ export default function ReadClient({
             }}
             onMouseUp={handleViewportMouseUp}
             className="relative min-w-0 flex-1 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-100 p-3 dark:border-zinc-800 dark:bg-zinc-950"
-            style={{ maxHeight: "calc(100vh - 100px)" }}
+            style={{ maxHeight: "calc(100vh + 40px)" }}
           >
             {!current?.fulltext_path ? (
               <div className="mx-auto max-w-xl rounded-xl border border-zinc-200 bg-white p-6 text-sm leading-6 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
