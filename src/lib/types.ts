@@ -103,6 +103,9 @@ export type Project = {
    * migration 0038 (reads as off, 30 records). */
   pilot_enabled?: boolean | null;
   pilot_size?: number | null;
+  /** Send every screened record to Zotero or Mendeley, not only those
+   * past title and abstract; absent before migration 0043 (on). */
+  refs_send_all?: boolean | null;
   /** PRISMA 2020 item 24: registration (registry and number, or a
    * statement that the review was not registered) and protocol link.
    * Absent before migration 0029. */

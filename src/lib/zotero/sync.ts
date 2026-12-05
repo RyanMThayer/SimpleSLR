@@ -21,6 +21,7 @@ import {
 import {
   INCLUDED_COLLECTION_NAME,
   PARENT_COLLECTION_NAME,
+  LEGACY_STAGE_NAMES,
   STAGE_COLLECTIONS,
   itemToRef,
   libraryPrefix,
@@ -31,6 +32,7 @@ import {
   plainRef,
   recordToItem,
   stageCollectionsOf,
+  stageKeysFor,
   stateHash,
   summarizeChildren,
   tagsOf,
@@ -150,11 +152,12 @@ async function recordSync(supabase: SupabaseClient, projectId: string, state: Re
 async function projectRow(supabase: SupabaseClient, projectId: string) {
   const { data, error } = await supabase
     .from("projects")
-    .select("id, required_opinions_ta, required_opinions_ft")
+    .select("*")
     .eq("id", projectId)
     .single();
   if (error || !data) throw new Error(error?.message ?? "Review not found.");
-  return data;
+  // refs_send_all arrives with migration 0043; missing means on, the default.
+  return data as { id: string; required_opinions_ta: number; required_opinions_ft: number; refs_send_all?: boolean };
 }
 
 /** Map rows for one Zotero key, in a stable order. */
@@ -373,13 +376,13 @@ export async function pullFromZotero(
 // PUSH: SimpleSLR -> Zotero
 // =================================================================
 
-type Collections = { parent: string; stage: Record<StageCollection, string> };
+type Collections = { parent: string; stage: Partial<Record<StageCollection, string>> };
 
 /**
  * The "SimpleSLR" collection with Included / Excluded subcollections.
  * A 0032-era top-level "SimpleSLR – Included" moves inside it.
  */
-async function ensureCollections(z: ZClient, link: ZoteroLinkRow): Promise<Collections> {
+async function ensureCollections(z: ZClient, link: ZoteroLinkRow, sendAll: boolean): Promise<Collections> {
   const cols = await rawCollections(z);
   const byKey = new Map(cols.map((c) => [c.key, c]));
   let parent =
@@ -389,34 +392,38 @@ async function ensureCollections(z: ZClient, link: ZoteroLinkRow): Promise<Colle
   if (!parent) parent = await createCollection(z, PARENT_COLLECTION_NAME);
 
   const stored = link.stage_collections ?? {};
-  const stage = {} as Record<StageCollection, string>;
-  for (const k of Object.keys(STAGE_COLLECTIONS) as StageCollection[]) {
+  const stage: Partial<Record<StageCollection, string>> = {};
+  for (const k of stageKeysFor(sendAll)) {
     const name = STAGE_COLLECTIONS[k];
-    const s = stored[k];
-    if (s && byKey.has(s)) {
-      stage[k] = s;
-      continue;
-    }
-    const found = cols.find((c) => c.data.parentCollection === parent && c.data.name === name);
-    if (found) {
-      stage[k] = found.key;
-      continue;
-    }
-    // Reuse the old top-level Included collection, moved and renamed.
-    const old =
-      k === "included"
-        ? ((link.included_collection_key && byKey.get(link.included_collection_key)) ||
+    const legacy = LEGACY_STAGE_NAMES[k];
+    // Ours already, or one with the current or the earlier name.
+    const existing =
+      (stored[k] ? byKey.get(stored[k]!) : undefined) ??
+      cols.find((c) => c.data.parentCollection === parent && c.data.name === name) ??
+      (legacy ? cols.find((c) => c.data.parentCollection === parent && c.data.name === legacy) : undefined) ??
+      // The 0032-era top-level "SimpleSLR – Included" moves inside.
+      (k === "included"
+        ? ((link.included_collection_key ? byKey.get(link.included_collection_key) : undefined) ??
           cols.find((c) => !c.data.parentCollection && c.data.name === INCLUDED_COLLECTION_NAME))
-        : undefined;
-    if (old && old.version !== undefined) {
-      const errs = await updateCollections(z, [{ key: old.key, version: old.version, name, parentCollection: parent }]);
+        : undefined);
+    if (existing) {
+      const right = existing.data.name === name && existing.data.parentCollection === parent;
+      if (right || existing.version === undefined) {
+        stage[k] = existing.key;
+        continue;
+      }
+      // Renamed (and moved) in place, so its items stay.
+      const errs = await updateCollections(z, [{ key: existing.key, version: existing.version, name, parentCollection: parent }]);
       if (errs.length === 0) {
-        stage[k] = old.key;
+        stage[k] = existing.key;
         continue;
       }
     }
     stage[k] = await createCollection(z, name, parent);
   }
+  // A "Records screened" collection from an earlier send-all keeps its
+  // key, so turning the setting off takes items out of it again.
+  if (!sendAll && stored.screened && byKey.has(stored.screened)) stage.screened = stored.screened;
   return { parent, stage };
 }
 
@@ -447,6 +454,8 @@ export type PushResult = {
   done: boolean;
   included: number;
   passedTa: number;
+  /** Records in "1 Records screened"; null when that is off. */
+  screened: number | null;
   created: number;
   updated: number;
   notes: number;
@@ -485,13 +494,14 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
     const conceptLabel = new Map(concepts.map((c) => [c.id, c.label]));
     const includedIds = [...states].filter(([, s]) => s.outcome === "included").map(([id]) => id);
 
-    const cols = await ensureCollections(z, link);
+    const sendAll = project.refs_send_all !== false;
+    const cols = await ensureCollections(z, link, sendAll);
     await recordSync(supabase, projectId, {
       parent_collection_key: cols.parent,
       stage_collections: cols.stage,
       included_collection_key: cols.stage.included,
     });
-    const stageKeys = Object.values(cols.stage);
+    const stageKeys = Object.values(cols.stage).filter((k): k is string => !!k);
 
     // What SimpleSLR wants on each record's item.
     const noteFor = (recordId: string): NoteContent => ({
@@ -513,13 +523,13 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
         passedTa: s.taIncluded,
       };
     };
-    const targetsOf = (st: RecordState | null) => (st ? stageCollectionsOf(st).map((k) => cols.stage[k]) : []);
+    const targetsOf = (st: RecordState | null) => (st ? stageCollectionsOf(st, sendAll).map((k) => cols.stage[k]).filter((k): k is string => !!k) : []);
 
     // ---- 1. Studies past title and abstract screening that are not in
     // Zotero yet (snowballed or file-imported): create them.
     let rows = await itemRows(supabase, projectId);
     const mapped = new Set(rows.map((r) => r.record_id));
-    const toCreate = [...states].filter(([id, s]) => s.taIncluded && !mapped.has(id)).map(([id]) => id);
+    const toCreate = [...states].filter(([id, s]) => (sendAll || s.taIncluded) && !mapped.has(id)).map(([id]) => id);
     let created = 0;
     const attempted = toCreate.length === 0 || timeLeft() > 15_000;
     if (toCreate.length > 0 && attempted) {
@@ -697,6 +707,7 @@ export async function pushToZotero(supabase: SupabaseClient, projectId: string):
       done: pending.length === 0 && attempted && pdfQueue.length === 0,
       included: includedIds.length,
       passedTa: [...states.values()].filter((s) => s.taIncluded).length,
+      screened: sendAll ? states.size : null,
       created,
       updated,
       notes,

@@ -127,7 +127,7 @@ export async function POST(req: Request) {
 
       case "items": {
         const id = body.folderId ?? "";
-        if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Choose a folder." });
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Choose a collection." });
         const link = await loadLink(supabase, projectId);
         if (!link) return NextResponse.json({ error: "Mendeley is not connected for this review." });
         const m = await clientFor(supabase, projectId, link, origin);

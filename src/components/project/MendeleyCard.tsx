@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import SendAllRecordsToggle from "./SendAllRecordsToggle";
 import { mApi } from "@/lib/mendeley/clientApi";
 import { PARENT_COLLECTION_NAME, STAGE_COLLECTIONS } from "@/lib/zotero/map";
 
@@ -22,6 +23,7 @@ type PushReply = {
   done?: boolean;
   included?: number;
   passedTa?: number;
+  screened?: number | null;
   created?: number;
   updated?: number;
   notes?: number;
@@ -39,7 +41,7 @@ const libKey = (l: { type: string; id: string | null }) => `${l.type}:${l.id ?? 
 const RETURN_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   connected: {
     ok: true,
-    text: "Connected to Mendeley. Import a folder in Discovery (Import into ... > From Mendeley); new documents, PDFs, tags and notes then follow automatically.",
+    text: "Connected to Mendeley. Import a collection in Discovery (Import into ... > From Mendeley); new documents, PDFs, tags and notes then follow automatically.",
   },
   cancelled: { ok: false, text: "Mendeley sign-in was cancelled. Nothing was connected." },
   expired: { ok: false, text: "The Mendeley sign-in took too long or was started by another account. Click Connect Mendeley again." },
@@ -174,9 +176,9 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
     if (e) setError(e);
     if (last) {
       const parts = [
-        `${last.passedTa ?? 0} in "${PARENT_COLLECTION_NAME} / ${STAGE_COLLECTIONS.passed_ta}" and ${last.included ?? 0} in "${STAGE_COLLECTIONS.included}"`,
+        `${typeof last.screened === "number" ? `${last.screened} in "${STAGE_COLLECTIONS.screened}", ` : ""}${last.passedTa ?? 0} in "${STAGE_COLLECTIONS.passed_ta}" and ${last.included ?? 0} in "${STAGE_COLLECTIONS.included}" (inside "${PARENT_COLLECTION_NAME}")`,
         sum.created ? `${sum.created} new document${sum.created === 1 ? "" : "s"} created` : null,
-        sum.updated ? `decision tags and folders updated on ${sum.updated} document${sum.updated === 1 ? "" : "s"}` : null,
+        sum.updated ? `decision tags and collections updated on ${sum.updated} document${sum.updated === 1 ? "" : "s"}` : null,
         sum.notes ? `${sum.notes} note${sum.notes === 1 ? "" : "s"} with codes and excerpts written` : null,
         sum.pdfs ? `${sum.pdfs} PDF${sum.pdfs === 1 ? "" : "s"} attached` : null,
         !sum.created && !sum.updated && !sum.notes && !sum.pdfs ? "Mendeley was already up to date" : null,
@@ -246,7 +248,7 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
     <div>
       <h2 className="mb-1 font-serif text-base font-semibold text-zinc-900 dark:text-zinc-50">Mendeley</h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
-        The same as Zotero, for teams that use Mendeley: import records from Mendeley folders and keep them in
+        The same as Zotero, for teams that use Mendeley: import records from Mendeley collections and keep them in
         sync, get Mendeley PDFs, tags and notes in the review, and send decisions, codes and the included studies
         back. Use a private group so the whole team shares it.{" "}
         <Link href={`/guide/mendeley?from=${projectId}`} className="text-teal-700 underline underline-offset-2 dark:text-teal-400">
@@ -332,8 +334,8 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
             </p>
             {watches.length === 0 ? (
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                No folder kept in sync yet. Import one in Discovery (Import into ... &gt; From Mendeley) and leave
-                &ldquo;Keep this folder in sync&rdquo; ticked.
+                No collection kept in sync yet. Import one in Discovery (Import into ... &gt; From Mendeley) and leave
+                &ldquo;Keep this collection in sync&rdquo; ticked.
               </p>
             ) : (
               <ul className="text-sm text-zinc-700 dark:text-zinc-300">
@@ -362,18 +364,23 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
               To Mendeley
             </p>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Send to Mendeley sorts your studies into the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; folder with your
+              Send to Mendeley sorts your studies into the &ldquo;{PARENT_COLLECTION_NAME}&rdquo; collection with your
               decisions and PDFs. Your own tags and notes stay as they are.
             </p>
             <details className="text-xs text-zinc-500 dark:text-zinc-400">
               <summary className="cursor-pointer select-none">Details</summary>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                <li>Subfolders: {Object.values(STAGE_COLLECTIONS).join(", ")}.</li>
-                <li>Studies that passed title and abstract but are not in Mendeley yet (for example from snowballing) are added.</li>
+                <li>
+                  Sub-collections follow the PRISMA flow, and each holds the records of the next: 
+                  {Object.values(STAGE_COLLECTIONS).join(", ")}. The first is left out when the option below is off.
+                </li>
+                <li>Records not in Mendeley yet (for example from snowballing) are added; with the option off, only those that passed title and abstract.</li>
+                <li>Exclusion reasons stay as tags. Older &ldquo;Excluded at&rdquo; collections are no longer updated; you can delete them.</li>
                 <li>Tags starting &ldquo;SLR&rdquo; hold the decision, exclusion reason and concept codes.</li>
                 <li>Your PDFs are attached when Mendeley has none, and a note holds your codes and excerpts.</li>
               </ul>
             </details>
+            <SendAllRecordsToggle projectId={projectId} isOwner={isOwner} />
           </div>
 
           <div className="mt-2 flex flex-wrap gap-2">

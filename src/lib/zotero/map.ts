@@ -9,13 +9,33 @@ import type { ParsedRef } from "@/lib/types";
 export const INCLUDED_COLLECTION_NAME = "SimpleSLR – Included";
 /** Parent collection holding one subcollection per screening outcome. */
 export const PARENT_COLLECTION_NAME = "SimpleSLR";
+/**
+ * Subcollections that follow the PRISMA 2020 flow cumulatively: every
+ * study in a later one is also in the earlier ones. "Records screened"
+ * exists only when the project sends every record (see sendAll);
+ * exclusion reasons are tags, not collections.
+ */
 export const STAGE_COLLECTIONS = {
-  passed_ta: "Passed title and abstract",
-  included: "Included",
-  excluded_ta: "Excluded at title and abstract",
-  excluded_ft: "Excluded at full text",
+  screened: "1 Records screened",
+  passed_ta: "2 Full texts assessed",
+  included: "3 Studies included",
 } as const;
 export type StageCollection = keyof typeof STAGE_COLLECTIONS;
+
+/**
+ * Names these collections had before (migration 0043). An existing one
+ * is renamed on the next send and keeps its items. The old "Excluded
+ * at ..." collections are no longer managed and are left as they are.
+ */
+export const LEGACY_STAGE_NAMES: Partial<Record<StageCollection, string>> = {
+  passed_ta: "Passed title and abstract",
+  included: "Included",
+};
+
+/** Which stage collections a review uses. */
+export function stageKeysFor(sendAll: boolean): StageCollection[] {
+  return sendAll ? ["screened", "passed_ta", "included"] : ["passed_ta", "included"];
+}
 export const ZOTERO_TAG = "SimpleSLR";
 
 export type ZoteroCreator = {
@@ -208,14 +228,16 @@ export function managedTags(s: RecordState): string[] {
 }
 
 /**
- * The SimpleSLR subcollections an item belongs in. "Passed title and
- * abstract" keeps every study that got through that stage, so it stays
- * the full-text reading list; the outcome collections hold one each.
+ * The SimpleSLR subcollections an item belongs in, cumulatively along
+ * the PRISMA flow: every screened record (when the project sends all
+ * records), then studies that passed title and abstract screening (the
+ * full-text reading list), then included studies.
  */
-export function stageCollectionsOf(s: RecordState): StageCollection[] {
+export function stageCollectionsOf(s: RecordState, sendAll = false): StageCollection[] {
   const out: StageCollection[] = [];
+  if (sendAll) out.push("screened");
   if (s.passedTa) out.push("passed_ta");
-  if (s.outcome === "included" || s.outcome === "excluded_ta" || s.outcome === "excluded_ft") out.push(s.outcome);
+  if (s.outcome === "included") out.push("included");
   return out;
 }
 

@@ -162,7 +162,7 @@ export default function PrivacyPage() {
           the sign-in tokens Mendeley issues, encrypted, and deletes them
           when the owner disconnects, leaves the review or deletes their
           account. The data read and written is the same as for Zotero:
-          references, tags, notes and PDFs of documents in the folders the
+          references, tags, notes and PDFs of documents in the collections the
           team imports, and, when a member clicks Send to Mendeley, the
           team&apos;s settled decisions, exclusion reasons and concept codes
           as tags, codes and excerpts as a note, and stored full-text PDFs.

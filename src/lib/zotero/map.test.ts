@@ -141,7 +141,8 @@ describe("decision tags and collections", () => {
       "SLR reason: Not eGovernment",
       "SLR: excluded at full text",
     ]);
-    expect(stageCollectionsOf(st)).toEqual(["excluded_ft"]);
+    // Exclusions are tags, not collections.
+    expect(stageCollectionsOf(st)).toEqual([]);
     expect(managedTags({ outcome: "undecided", reason: null, concepts: [] })).toEqual([]);
     expect(stageCollectionsOf({ outcome: "conflict", reason: null, concepts: [] })).toEqual([]);
   });
@@ -151,7 +152,18 @@ describe("decision tags and collections", () => {
     expect(stageCollectionsOf(waiting)).toEqual(["passed_ta"]);
     expect(managedTags(waiting)).toEqual(["SLR: awaiting full text", "SLR: passed title and abstract"]);
     expect(stageCollectionsOf({ ...waiting, outcome: "included" })).toEqual(["passed_ta", "included"]);
-    expect(stageCollectionsOf({ ...waiting, outcome: "excluded_ft" })).toEqual(["passed_ta", "excluded_ft"]);
+    expect(stageCollectionsOf({ ...waiting, outcome: "excluded_ft" })).toEqual(["passed_ta"]);
+  });
+
+  it("follows the PRISMA flow cumulatively when every record is sent", () => {
+    const excluded = { outcome: "excluded_ta" as const, reason: "Off topic", concepts: [] };
+    expect(stageCollectionsOf(excluded)).toEqual([]);
+    expect(stageCollectionsOf(excluded, true)).toEqual(["screened"]);
+    expect(stageCollectionsOf({ outcome: "included", reason: null, concepts: [], passedTa: true }, true)).toEqual([
+      "screened",
+      "passed_ta",
+      "included",
+    ]);
   });
 
   it("only ever replaces SimpleSLR's own tags", () => {

@@ -4,12 +4,14 @@ import { recordScreening, type RecordScreening } from "@/lib/openproject/progres
 import { importRefs } from "@/lib/importRefs";
 import { rememberDocuments } from "./remember";
 import {
+  LEGACY_STAGE_NAMES,
   PARENT_COLLECTION_NAME,
   STAGE_COLLECTIONS,
   managedTags,
   mergeTags,
   noteHtml,
   stageCollectionsOf,
+  stageKeysFor,
   stateHash,
   type NoteContent,
   type RecordState,
@@ -18,6 +20,7 @@ import {
 import {
   MendeleyError,
   addToFolder,
+  renameFolder,
   annotatedSince,
   appConfig,
   createDocument,
@@ -181,11 +184,12 @@ async function recordSync(supabase: SupabaseClient, projectId: string, state: Re
 async function projectRow(supabase: SupabaseClient, projectId: string) {
   const { data, error } = await supabase
     .from("projects")
-    .select("id, required_opinions_ta, required_opinions_ft")
+    .select("*")
     .eq("id", projectId)
     .single();
   if (error || !data) throw new Error(error?.message ?? "Review not found.");
-  return data;
+  // refs_send_all arrives with migration 0043; missing means on, the default.
+  return data as { id: string; required_opinions_ta: number; required_opinions_ft: number; refs_send_all?: boolean };
 }
 
 function byDocument(rows: ItemRow[]): Map<string, ItemRow[]> {
@@ -387,10 +391,10 @@ export async function pullFromMendeley(
 // PUSH: SimpleSLR -> Mendeley
 // =================================================================
 
-type Folders = { parent: string; stage: Record<StageCollection, string> };
+type Folders = { parent: string; stage: Partial<Record<StageCollection, string>> };
 
 /** The "SimpleSLR" folder with one subfolder per screening outcome. */
-async function ensureFolders(m: MClient, link: MendeleyLinkRow): Promise<Folders> {
+async function ensureFolders(m: MClient, link: MendeleyLinkRow, sendAll: boolean): Promise<Folders> {
   const folders = await listFolders(m);
   const byId = new Map(folders.map((f) => [f.id, f]));
   let parent =
@@ -399,16 +403,26 @@ async function ensureFolders(m: MClient, link: MendeleyLinkRow): Promise<Folders
     null;
   if (!parent) parent = await createFolder(m, PARENT_COLLECTION_NAME);
   const stored = link.stage_folders ?? {};
-  const stage = {} as Record<StageCollection, string>;
-  for (const k of Object.keys(STAGE_COLLECTIONS) as StageCollection[]) {
+  const stage: Partial<Record<StageCollection, string>> = {};
+  for (const k of stageKeysFor(sendAll)) {
+    const name = STAGE_COLLECTIONS[k];
+    const legacy = LEGACY_STAGE_NAMES[k];
     const s = stored[k];
-    if (s && byId.has(s)) {
-      stage[k] = s;
+    const existing =
+      (s ? byId.get(s) : undefined) ??
+      folders.find((f) => f.parent_id === parent && f.name === name) ??
+      (legacy ? folders.find((f) => f.parent_id === parent && f.name === legacy) : undefined);
+    if (!existing) {
+      stage[k] = await createFolder(m, name, parent);
       continue;
     }
-    const found = folders.find((f) => f.parent_id === parent && f.name === STAGE_COLLECTIONS[k]);
-    stage[k] = found?.id ?? (await createFolder(m, STAGE_COLLECTIONS[k], parent));
+    // An earlier name is renamed in place, so its documents stay.
+    if (existing.name !== name) await renameFolder(m, existing.id, name).catch(() => undefined);
+    stage[k] = existing.id;
   }
+  // A "Records screened" folder from an earlier send-all keeps its id,
+  // so turning the setting off takes documents out of it again.
+  if (!sendAll && stored.screened && byId.has(stored.screened)) stage.screened = stored.screened;
   return { parent, stage };
 }
 
@@ -437,6 +451,8 @@ export type PushResult = {
   done: boolean;
   included: number;
   passedTa: number;
+  /** Records in "1 Records screened"; null when that is off. */
+  screened: number | null;
   created: number;
   updated: number;
   notes: number;
@@ -475,11 +491,12 @@ export async function pushToMendeley(supabase: SupabaseClient, projectId: string
     const conceptLabel = new Map(concepts.map((c) => [c.id, c.label]));
     const includedIds = [...states].filter(([, s]) => s.outcome === "included").map(([id]) => id);
 
+    const sendAll = project.refs_send_all !== false;
     // Folders: skipped quietly if Mendeley refuses them for this library.
     let folders: Folders | null = null;
     if (caps.folders !== false) {
       try {
-        folders = await ensureFolders(m, link);
+        folders = await ensureFolders(m, link, sendAll);
         await recordSync(supabase, projectId, { parent_folder_id: folders.parent, stage_folders: folders.stage });
       } catch (e) {
         if (!refused(e)) throw e;
@@ -506,13 +523,13 @@ export async function pushToMendeley(supabase: SupabaseClient, projectId: string
         passedTa: s.taIncluded,
       };
     };
-    const targetsOf = (st: RecordState | null) => (st && folders ? stageCollectionsOf(st).map((k) => folders!.stage[k]) : []);
+    const targetsOf = (st: RecordState | null) => (st && folders ? stageCollectionsOf(st, sendAll).map((k) => folders!.stage[k]).filter((k): k is string => !!k) : []);
 
     // ---- 1. Studies past title and abstract screening that are not in
     // Mendeley yet: create them.
     let rows = await itemRows(supabase, projectId);
     const mapped = new Set(rows.map((r) => r.record_id));
-    const toCreate = [...states].filter(([id, s]) => s.taIncluded && !mapped.has(id)).map(([id]) => id);
+    const toCreate = [...states].filter(([id, s]) => (sendAll || s.taIncluded) && !mapped.has(id)).map(([id]) => id);
     let created = 0;
     if (toCreate.length > 0 && timeLeft() > 15_000) {
       const recs: (RecordForMendeley & { id: string })[] = [];
@@ -560,7 +577,7 @@ export async function pushToMendeley(supabase: SupabaseClient, projectId: string
     // Current members of the SimpleSLR folders, to add and remove.
     const members = new Map<string, Set<string>>();
     if (folders && pending.length > 0) {
-      for (const fid of Object.values(folders.stage)) {
+      for (const fid of Object.values(folders.stage).filter((k): k is string => !!k)) {
         members.set(fid, new Set(await folderDocumentIds(m, fid).catch(() => [])));
       }
     }
@@ -673,6 +690,7 @@ export async function pushToMendeley(supabase: SupabaseClient, projectId: string
       done: remaining === 0,
       included: includedIds.length,
       passedTa: [...states.values()].filter((s) => s.taIncluded).length,
+      screened: sendAll ? states.size : null,
       created,
       updated,
       notes,
