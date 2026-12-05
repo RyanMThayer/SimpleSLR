@@ -111,7 +111,7 @@ export default function ImportClient({
       if (!r.collections?.length) {
         setError(
           next === "mendeley"
-            ? "This Mendeley library has no folders yet. Create one in Mendeley and put the search results in it."
+            ? "This Mendeley library has no collections yet. Create one in Mendeley and put the search results in it."
             : "This Zotero library has no collections yet. Create one in Zotero and put the search results in it."
         );
       }
@@ -132,7 +132,7 @@ export default function ImportClient({
       }
       const mrefs = r.refs ?? [];
       if (mrefs.length === 0) {
-        setError("No references found in this folder.");
+        setError("No references found in this collection.");
         return;
       }
       setFileName(`Mendeley: ${col.path}`);
@@ -336,7 +336,7 @@ export default function ImportClient({
           : "") +
         (watching
           ? mendeleyRefs
-            ? " New documents added to this Mendeley folder will be imported automatically, and PDFs, tags and notes from Mendeley are being read in the background."
+            ? " New documents added to this Mendeley collection will be imported automatically, and PDFs, tags and notes from Mendeley are being read in the background."
             : " New items added to this Zotero collection will be imported automatically, and PDFs, tags and notes from Zotero are being read in the background."
           : "")
     );
@@ -393,7 +393,7 @@ export default function ImportClient({
         {source !== "file" ? (
           <div className="flex flex-1 items-end gap-2">
             <label className="flex flex-1 flex-col gap-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              {source === "mendeley" ? "Mendeley folder" : "Zotero collection"}
+              {source === "mendeley" ? "Mendeley collection" : "Zotero collection"}
               <select
                 className="h-10 rounded-lg border border-zinc-300 bg-white px-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
                 value={collectionKey}
@@ -402,8 +402,8 @@ export default function ImportClient({
               >
                 <option value="">
                   {collections === null
-                    ? `Loading ${source === "mendeley" ? "folders" : "collections"}...`
-                    : `Choose a ${source === "mendeley" ? "folder" : "collection"}`}
+                    ? "Loading collections..."
+                    : "Choose a collection"}
                 </option>
                 {(collections ?? []).map((c) => (
                   <option key={c.key} value={c.key}>
@@ -480,7 +480,7 @@ export default function ImportClient({
           {(zoteroRefs || mendeleyRefs) && (
             <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
               <input type="checkbox" checked={keepSynced} onChange={(e) => setKeepSynced(e.target.checked)} />
-              Keep this {manager === "Mendeley" ? "folder" : "collection"} in sync (import {manager === "Mendeley" ? "documents" : "items"} added later)
+              Keep this collection in sync (import {manager === "Mendeley" ? "documents" : "items"} added later)
             </label>
           )}
           <button
