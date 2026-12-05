@@ -177,3 +177,15 @@ describe("buildCsv", () => {
     expect(lines[2]).toBe(',"line\nbreak"');
   });
 });
+
+describe("extracted data notes", () => {
+  const notes = new Map([["r1", "SimpleSLR extracted data. Theories: TAM & DOI"]]);
+  it("writes RIS N1 and BibTeX note only for records that have one", () => {
+    const ris = buildRis([rec({}), rec({ id: "r2" })], notes).split("\r\n");
+    expect(ris.filter((l) => l.startsWith("N1  - "))).toEqual(["N1  - SimpleSLR extracted data. Theories: TAM & DOI"]);
+    expect(buildBibtex([rec({ authors: "Smith, J.", year: 2020 })], notes)).toContain(
+      "note = {SimpleSLR extracted data. Theories: TAM \\& DOI}"
+    );
+    expect(buildBibtex([rec({})])).not.toContain("note =");
+  });
+});

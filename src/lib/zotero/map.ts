@@ -254,6 +254,8 @@ export function mergeCollections(existing: string[], stageKeys: string[], target
 }
 
 export type NoteContent = {
+  /** Final extracted values, in form order (empty when none are final). */
+  extraction?: { field: string; value: string }[];
   codes: { concept: string; unit: string | null; note: string | null }[];
   excerpts: { concept: string; quote: string; page: number | null }[];
 };
@@ -262,10 +264,25 @@ function esc(t: string): string {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** The child note SimpleSLR keeps on an item: codes and excerpts. */
+/** Headings of the note SimpleSLR keeps on an item, current and earlier. */
+export const NOTE_TITLES = [
+  "SimpleSLR: extracted data, concept codes and excerpts",
+  "SimpleSLR: concept codes and excerpts",
+];
+
+/**
+ * The child note SimpleSLR keeps on an item: extracted data, then
+ * concept codes and excerpts. Without extracted data the heading stays
+ * as it was, so existing notes are not rewritten.
+ */
 export function noteHtml(c: NoteContent): string | null {
-  if (c.codes.length === 0 && c.excerpts.length === 0) return null;
-  const parts = ["<h1>SimpleSLR: concept codes and excerpts</h1>"];
+  const extraction = c.extraction ?? [];
+  if (extraction.length === 0 && c.codes.length === 0 && c.excerpts.length === 0) return null;
+  const parts = [`<h1>${extraction.length > 0 ? NOTE_TITLES[0] : NOTE_TITLES[1]}</h1>`];
+  if (extraction.length > 0) {
+    parts.push("<h2>Extracted data</h2>");
+    for (const x of extraction) parts.push(`<p><b>${esc(x.field)}:</b> ${esc(x.value)}</p>`);
+  }
   const concepts = [...new Set([...c.codes.map((x) => x.concept), ...c.excerpts.map((x) => x.concept)])].sort();
   for (const concept of concepts) {
     parts.push(`<h2>${esc(concept)}</h2>`);

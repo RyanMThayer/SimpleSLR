@@ -179,7 +179,7 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
         `${typeof last.screened === "number" ? `${last.screened} in "${STAGE_COLLECTIONS.screened}", ` : ""}${last.passedTa ?? 0} in "${STAGE_COLLECTIONS.passed_ta}" and ${last.included ?? 0} in "${STAGE_COLLECTIONS.included}" (inside "${PARENT_COLLECTION_NAME}")`,
         sum.created ? `${sum.created} new document${sum.created === 1 ? "" : "s"} created` : null,
         sum.updated ? `decision tags and collections updated on ${sum.updated} document${sum.updated === 1 ? "" : "s"}` : null,
-        sum.notes ? `${sum.notes} note${sum.notes === 1 ? "" : "s"} with codes and excerpts written` : null,
+        sum.notes ? `${sum.notes} note${sum.notes === 1 ? "" : "s"} written` : null,
         sum.pdfs ? `${sum.pdfs} PDF${sum.pdfs === 1 ? "" : "s"} attached` : null,
         !sum.created && !sum.updated && !sum.notes && !sum.pdfs ? "Mendeley was already up to date" : null,
       ].filter(Boolean);
@@ -377,7 +377,7 @@ export default function MendeleyCard({ projectId, userId }: { projectId: string;
                 <li>Records not in Mendeley yet (for example from snowballing) are added; with the option off, only those that passed title and abstract.</li>
                 <li>Exclusion reasons stay as tags. Older &ldquo;Excluded at&rdquo; collections are no longer updated; you can delete them.</li>
                 <li>Tags starting &ldquo;SLR&rdquo; hold the decision, exclusion reason and concept codes.</li>
-                <li>Your PDFs are attached when Mendeley has none, and a note holds your codes and excerpts.</li>
+                <li>Your PDFs are attached when Mendeley has none, and a note holds your extracted data, codes and excerpts.</li>
               </ul>
             </details>
             <SendAllRecordsToggle projectId={projectId} isOwner={isOwner} />

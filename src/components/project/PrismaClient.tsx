@@ -49,6 +49,7 @@ import type {
   AppraisalJudgment,
   AppraisalNote,
   AppraisalQuestion,
+  Concept,
   ExclusionReason,
   ExtractionField,
   ExtractionLogEntry,
@@ -72,6 +73,7 @@ import {
   verdictGlyph,
 } from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
+import CrossTabSection from "@/components/project/CrossTabSection";
 import {
   STARTER_FORM,
   extractionAgreement,
@@ -125,6 +127,10 @@ type Data = {
   extractionValues: ExtractionValue[];
   extractionStatuses: ExtractionStatus[];
   extractionLog: ExtractionLogEntry[];
+  /** Concepts and which studies hold them (ticked or excerpted), for
+   * the cross-tabulation. */
+  concepts: Concept[];
+  conceptMembership: { record_id: string; concept_id: string }[];
   /** Trigger-written history (migration 0029); null before it. */
   audit: AuditEvent[] | null;
   /** What the AI features did, from their ledgers. */
@@ -648,6 +654,19 @@ export default function PrismaClient({ project }: { project: Project }) {
       } catch {
         // Pre-migration; leave empty.
       }
+      // Concepts for the cross-tabulation: a study holds a concept when
+      // it is ticked in the matrix or has an excerpt for it.
+      const [conceptRows, tagPairs, excerptPairs] = await Promise.all([
+        fetchOptional<Concept>((f, t) =>
+          supabase.from("concepts").select("*").eq("project_id", project.id).order("position").range(f, t)
+        ),
+        fetchOptional<{ record_id: string; concept_id: string }>((f, t) =>
+          supabase.from("concept_tags").select("record_id, concept_id").eq("project_id", project.id).range(f, t)
+        ),
+        fetchOptional<{ record_id: string; concept_id: string }>((f, t) =>
+          supabase.from("concept_excerpts").select("record_id, concept_id").eq("project_id", project.id).range(f, t)
+        ),
+      ]);
       // Data extraction tables arrive with migration 0044.
       const [extractionFields, extractionValues, extractionStatuses, extractionLog] =
         await Promise.all([
@@ -733,6 +752,8 @@ export default function PrismaClient({ project }: { project: Project }) {
         extractionValues: extractionValues ?? [],
         extractionStatuses: extractionStatuses ?? [],
         extractionLog: extractionLog ?? [],
+        concepts: conceptRows ?? [],
+        conceptMembership: [...(tagPairs ?? []), ...(excerptPairs ?? [])],
       };
       setData(d);
       setCounts(computeCounts(d));
@@ -844,13 +865,28 @@ export default function PrismaClient({ project }: { project: Project }) {
     );
   }
 
+  /** Each study's final extracted data as one line, for RIS N1 and BibTeX note. */
+  function extractionNotes(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!data || !extractionStudies) return out;
+    for (const { record, ex } of extractionStudies) {
+      if (ex.state !== "final") continue;
+      const parts = data.extractionFields
+        .map((f, i) => [f.label, formatValue(ex.cells[i])] as const)
+        .filter(([, v]) => v)
+        .map(([l, v]) => `${l}: ${v}`);
+      if (parts.length) out.set(record.id, `SimpleSLR extracted data. ${parts.join(". ")}`);
+    }
+    return out;
+  }
+
   function exportRis(which: "ta" | "ft") {
     if (!data || !counts) return;
     const ids = which === "ta" ? counts.taRecordIds : counts.ftRecordIds;
     const recs = data.records.filter((r) => ids.has(r.id));
     downloadFile(
       `${base}-included-${which === "ta" ? "title-abstract" : "full-text"}.ris`,
-      buildRis(recs),
+      buildRis(recs, extractionNotes()),
       "application/x-research-info-systems"
     );
   }
@@ -861,7 +897,7 @@ export default function PrismaClient({ project }: { project: Project }) {
     const recs = data.records.filter((r) => ids.has(r.id));
     downloadFile(
       `${base}-included-${which === "ta" ? "title-abstract" : "full-text"}.bib`,
-      buildBibtex(recs),
+      buildBibtex(recs, extractionNotes()),
       "application/x-bibtex"
     );
   }
@@ -1382,6 +1418,10 @@ export default function PrismaClient({ project }: { project: Project }) {
   const extractionFinal = extractionStudies
     ? extractionStudies.filter((s) => s.ex.state === "final")
     : [];
+  const extractionFinals = new Map<string, ExtractionValue>();
+  for (const v of data?.extractionValues ?? []) {
+    if (v.extractor_id === null) extractionFinals.set(`${v.record_id}:${v.field_id}`, v);
+  }
   const extractionSummary =
     extractionStudies && data && counts
       ? {
@@ -1907,13 +1947,30 @@ export default function PrismaClient({ project }: { project: Project }) {
             </section>
           )}
 
+          {extractionStudies && extractionFinal.length > 0 && (
+            <CrossTabSection
+              className={section}
+              projectId={project.id}
+              fields={data.extractionFields}
+              finals={extractionFinals}
+              concepts={data.concepts}
+              membership={data.conceptMembership}
+              studies={extractionFinal.map((s) => ({
+                id: s.record.id,
+                label: studyLabel(s.record.authors, s.record.year, s.record.title),
+              }))}
+              onDownload={(name, csv) => downloadFile(`${base}-${name}`, csv, "text/csv")}
+            />
+          )}
+
           <section className={`${section} print:hidden`}>
             <h2 className="mb-1 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
               Exports
             </h2>
             <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
               The RIS and BibTeX files import directly into Zotero, Mendeley,
-              or a LaTeX bibliography for full text reading and citing. The
+              or a LaTeX bibliography for full text reading and citing. Each
+              study&apos;s final extracted data goes with it as a note. The
               backup JSON contains the complete project; download one after
               every serious screening session.
               The concept matrix and excerpt CSVs live beside the matrix on

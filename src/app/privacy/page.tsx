@@ -144,7 +144,8 @@ export default function PrivacyPage() {
           Send to Zotero, the server writes the bibliographic details of
           included studies that are not in Zotero yet, the team&apos;s
           settled screening decisions, exclusion reasons and concept codes
-          as tags, the concept codes and excerpts as a note, and the
+          as tags, the final extracted data, concept codes and excerpts as
+          a note, and the
           review&apos;s stored full-text PDFs as attachments, to linked
           items in that library. Individual reviewers&apos; opinions,
           names and comments are not sent. The API key is stored encrypted

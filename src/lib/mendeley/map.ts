@@ -1,5 +1,5 @@
 import type { ParsedRef } from "@/lib/types";
-import { htmlToText } from "@/lib/zotero/map";
+import { htmlToText, NOTE_TITLES } from "@/lib/zotero/map";
 
 /**
  * Pure conversions between Mendeley API documents and SimpleSLR
@@ -142,8 +142,6 @@ export function folderPaths(folders: MendeleyFolder[]): { id: string; path: stri
     .sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: "base" }));
 }
 
-/** The note SimpleSLR keeps on a document, as plain text with light structure. */
-export const NOTE_MARKER = "SimpleSLR: concept codes and excerpts";
 
 /** Notes on a document other than SimpleSLR's own, as plain text. */
 export function notesOf(annotations: MendeleyAnnotation[], ownNoteId: string | null): { key: string; text: string }[] {
@@ -152,7 +150,7 @@ export function notesOf(annotations: MendeleyAnnotation[], ownNoteId: string | n
     if (a.id === ownNoteId) continue;
     if (a.type && a.type !== "note" && a.type !== "sticky_note") continue;
     const text = htmlToText(a.text ?? "");
-    if (!text || text.startsWith(NOTE_MARKER)) continue;
+    if (!text || NOTE_TITLES.some((t) => text.startsWith(t))) continue;
     out.push({ key: a.id, text: text.slice(0, 5000) });
   }
   return out;
