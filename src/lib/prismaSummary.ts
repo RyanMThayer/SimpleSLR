@@ -3,6 +3,14 @@ import { generateQuery, hydrateConfig } from "./searchQuery";
 import { modelLabel } from "./aiModels";
 import { kappaPhrase, type KappaResult } from "./kappa";
 import { ruleLabel, ruleMethodsText, type SnowballRule } from "./snowballRule";
+import {
+  KIND_LABELS,
+  extractionProcessText,
+  kappaText,
+  percent,
+  type ExtractionSummary,
+} from "./extraction";
+import type { ExtractionFieldKind } from "./types";
 
 /**
  * The PRISMA reporting fact sheet: the verified numbers, dates,
@@ -98,6 +106,17 @@ export type FactSheetInput = {
     questionCount: number;
     appraised: number;
     included: number;
+  } | null;
+  /** Structured data extraction, when the review defined a form. */
+  extraction?: {
+    summary: ExtractionSummary;
+    fields: {
+      id: string;
+      label: string;
+      definition: string | null;
+      kind: ExtractionFieldKind;
+      options: string[];
+    }[];
   } | null;
 };
 
@@ -498,8 +517,41 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
   // Item 9: data collection process, when the team coded anything.
   // ------------------------------------------------------------------
   const cp = input.ai?.conceptPass ?? null;
-  if ((input.coding && input.coding.excerpts > 0) || cp) {
+  const ex = input.extraction ?? null;
+  const exUsed = ex !== null && ex.fields.length > 0 && ex.summary.extracted > 0;
+  if ((input.coding && input.coding.excerpts > 0) || cp || exUsed) {
     const dcRows: FactRow[] = [];
+    if (exUsed && ex) {
+      const sm = ex.summary;
+      dcRows.push({
+        label: "Data extraction",
+        value: `${extractionProcessText(sm)} · ${sm.extracted} of ${plural(
+          sm.included,
+          "included study",
+          "included studies"
+        )} extracted on a form of ${plural(ex.fields.length, "field")}`,
+      });
+      const ag = sm.agreement;
+      if (sm.mode === "independent" && ag && ag.overall !== null) {
+        const kappas = ag.fields
+          .filter((f) => f.kappa)
+          .map((f) => {
+            const label = ex.fields.find((x) => x.id === f.fieldId)?.label ?? "";
+            const name = f.kappa!.statistic === "cohen" ? "Cohen's" : "Fleiss'";
+            return `${label}: ${name} kappa ${kappaText(f.kappa)}`;
+          });
+        dcRows.push({
+          label: "Agreement between extractors",
+          value: `${percent(ag.overall)} of compared values matched before consensus, over ${plural(
+            ag.studies,
+            "study",
+            "studies"
+          )} extracted by ${ag.raters} reviewers${
+            kappas.length > 0 ? ` · ${kappas.join("; ")} (Landis and Koch bands)` : ""
+          }`,
+        });
+      }
+    }
     if (input.coding) {
       dcRows.push({
         label: "Concept coding",
@@ -530,6 +582,29 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
       item: "Item 9",
       title: "Data collection process",
       rows: dcRows,
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Item 10b: data items, when the review extracted structured data.
+  // ------------------------------------------------------------------
+  if (exUsed && ex) {
+    sections.push({
+      item: "Item 10b",
+      title: "Data items",
+      rows: [
+        ...ex.fields.map((f) => ({
+          label: f.label,
+          value: `${f.definition?.trim() || "[no definition recorded]"} (${KIND_LABELS[
+            f.kind
+          ].toLowerCase()}${f.options.length > 0 ? `: ${f.options.join(", ")}` : ""})`,
+        })),
+        {
+          label: "Missing or unclear information",
+          value:
+            "recorded as Not reported when a report did not give it; no values were imputed",
+        },
+      ],
     });
   }
 
@@ -609,6 +684,24 @@ export function buildPrismaFactSheet(input: FactSheetInput): FactSection[] {
           } awaiting a full text decision. These numbers are a live snapshot.]`
         : undefined,
   });
+
+  // Item 17: study characteristics, when the review extracted data.
+  if (exUsed && ex) {
+    sections.push({
+      item: "Item 17",
+      title: "Study characteristics",
+      rows: [
+        {
+          label: "Characteristics table",
+          value: `${ex.summary.extracted} of ${plural(
+            ex.summary.included,
+            "included study",
+            "included studies"
+          )}, each cited, in the characteristics table on this page and its CSV export`,
+        },
+      ],
+    });
+  }
 
   // ------------------------------------------------------------------
   // Item 24: registration and protocol.

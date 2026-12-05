@@ -63,6 +63,7 @@ describe("reference data", () => {
       "kitchenham2007",
       "dyba2008",
       "hong2018",
+      "bandara2015",
     ]) {
       expect(refById(id).id).toBe(id);
     }

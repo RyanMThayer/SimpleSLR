@@ -50,6 +50,10 @@ import type {
   AppraisalNote,
   AppraisalQuestion,
   ExclusionReason,
+  ExtractionField,
+  ExtractionLogEntry,
+  ExtractionStatus,
+  ExtractionValue,
   ImportBatch,
   Profile,
   Project,
@@ -68,6 +72,15 @@ import {
   verdictGlyph,
 } from "@/lib/appraisal";
 import { fetchResolutions } from "@/lib/resolutions";
+import {
+  STARTER_FORM,
+  extractionAgreement,
+  formatValue,
+  studyExtraction,
+  studyLabel,
+  MODE_LABELS,
+  type StudyExtraction,
+} from "@/lib/extraction";
 import {
   parsePrisma2020Csv,
   toPrisma2020Csv,
@@ -107,6 +120,11 @@ type Data = {
   appraisalQuestions: AppraisalQuestion[];
   appraisalJudgments: AppraisalJudgment[];
   appraisalNotes: AppraisalNote[];
+  /** Data extraction (migration 0044); empty before it. */
+  extractionFields: ExtractionField[];
+  extractionValues: ExtractionValue[];
+  extractionStatuses: ExtractionStatus[];
+  extractionLog: ExtractionLogEntry[];
   /** Trigger-written history (migration 0029); null before it. */
   audit: AuditEvent[] | null;
   /** What the AI features did, from their ledgers. */
@@ -630,6 +648,22 @@ export default function PrismaClient({ project }: { project: Project }) {
       } catch {
         // Pre-migration; leave empty.
       }
+      // Data extraction tables arrive with migration 0044.
+      const [extractionFields, extractionValues, extractionStatuses, extractionLog] =
+        await Promise.all([
+          fetchOptional<ExtractionField>((f, t) =>
+            supabase.from("extraction_fields").select("*").eq("project_id", project.id).order("position").order("created_at").range(f, t)
+          ),
+          fetchOptional<ExtractionValue>((f, t) =>
+            supabase.from("extraction_values").select("*").eq("project_id", project.id).order("updated_at").range(f, t)
+          ),
+          fetchOptional<ExtractionStatus>((f, t) =>
+            supabase.from("extraction_status").select("*").eq("project_id", project.id).order("created_at").range(f, t)
+          ),
+          fetchOptional<ExtractionLogEntry>((f, t) =>
+            supabase.from("extraction_log").select("*").eq("project_id", project.id).order("changed_at").range(f, t)
+          ),
+        ]);
       // AI ledgers and the audit history (0016, 0018, 0029). Missing
       // tables read as "never used" / "no history yet".
       const [extractions, runs, suggestions, audit, excerptsQ] = await Promise.all([
@@ -695,6 +729,10 @@ export default function PrismaClient({ project }: { project: Project }) {
         appraisalQuestions,
         appraisalJudgments,
         appraisalNotes,
+        extractionFields: extractionFields ?? [],
+        extractionValues: extractionValues ?? [],
+        extractionStatuses: extractionStatuses ?? [],
+        extractionLog: extractionLog ?? [],
       };
       setData(d);
       setCounts(computeCounts(d));
@@ -782,6 +820,10 @@ export default function PrismaClient({ project }: { project: Project }) {
           appraisal_questions: data.appraisalQuestions,
           appraisal_judgments: data.appraisalJudgments,
           appraisal_notes: data.appraisalNotes,
+          extraction_fields: data.extractionFields,
+          extraction_values: data.extractionValues,
+          extraction_status: data.extractionStatuses,
+          extraction_log: data.extractionLog,
           // AI ledgers: every prescreen vote, extraction and run, and
           // every concept pass suggestion with its outcome.
           prescreen_runs: prescreenRuns,
@@ -890,6 +932,47 @@ export default function PrismaClient({ project }: { project: Project }) {
           ...qs.map((q) => q.label),
           ...(appraisalScored ? ["quality score"] : []),
           "note",
+        ],
+        rows
+      ),
+      "text/csv"
+    );
+  }
+
+  function exportExtractionCsv() {
+    if (!data || !extractionStudies) return;
+    const name = (uid: string) =>
+      data.profiles.get(uid)?.display_name ??
+      data.profiles.get(uid)?.email ??
+      "Deleted user";
+    const rows = extractionStudies.map(({ record: r, ex }) => [
+      studyLabel(r.authors, r.year, r.title),
+      r.title,
+      r.authors,
+      r.year,
+      r.doi,
+      ...(ex.state === "final"
+        ? ex.cells.map((c) => formatValue(c))
+        : data.extractionFields.map(() => "")),
+      ex.state === "final" ? "final" : ex.state === "in_progress" ? "in progress" : "not extracted",
+      ex.extractedBy.map(name).join("; "),
+      ex.checkedBy.map(name).join("; "),
+      ex.resolvedBy.map(name).join("; "),
+    ]);
+    downloadFile(
+      `${base}-study-characteristics.csv`,
+      buildCsv(
+        [
+          "study",
+          "title",
+          "authors",
+          "year",
+          "doi",
+          ...data.extractionFields.map((f) => f.label),
+          "status",
+          "extracted by",
+          "checked by",
+          "resolved by",
         ],
         rows
       ),
@@ -1270,6 +1353,68 @@ export default function PrismaClient({ project }: { project: Project }) {
         })
       : null;
 
+  // Data extraction over the included set: final values only (the
+  // team's, or the consensus after independent extraction).
+  const extractionMode = project.extraction_mode ?? "single";
+  const extractionStudies: { record: RecordRow; ex: StudyExtraction }[] | null =
+    project.extraction_enabled === true &&
+    data &&
+    counts &&
+    data.extractionFields.length > 0
+      ? data.records
+          .filter((r) => counts.ftRecordIds.has(r.id))
+          .map((r) => ({
+            record: r,
+            ex: studyExtraction({
+              mode: extractionMode,
+              fields: data.extractionFields,
+              values: data.extractionValues,
+              statuses: data.extractionStatuses,
+              recordId: r.id,
+            }),
+          }))
+          .sort((a, b) =>
+            studyLabel(a.record.authors, a.record.year, a.record.title).localeCompare(
+              studyLabel(b.record.authors, b.record.year, b.record.title)
+            )
+          )
+      : null;
+  const extractionFinal = extractionStudies
+    ? extractionStudies.filter((s) => s.ex.state === "final")
+    : [];
+  const extractionSummary =
+    extractionStudies && data && counts
+      ? {
+          mode: extractionMode,
+          fields: data.extractionFields.length,
+          extracted: extractionFinal.length,
+          included: counts.ftIncluded,
+          checked: extractionFinal.filter((s) => s.ex.checkedBy.length > 0).length,
+          pilotStudies: project.extraction_pilot_closed_at
+            ? (project.extraction_pilot_studies ?? null)
+            : null,
+          corrections: data.extractionLog.filter(
+            (l) => l.kind === "correction" && counts.ftRecordIds.has(l.record_id)
+          ).length,
+          resolutions: data.extractionLog.filter(
+            (l) => l.kind === "resolution" && counts.ftRecordIds.has(l.record_id)
+          ).length,
+          agreement:
+            extractionMode === "independent"
+              ? extractionAgreement({
+                  fields: data.extractionFields,
+                  values: data.extractionValues,
+                  statuses: data.extractionStatuses,
+                  // Resolved studies only: everyone can read their
+                  // values, so every reader computes the same figure.
+                  recordIds: new Set(
+                    extractionFinal.map((s) => s.record.id)
+                  ),
+                })
+              : null,
+        }
+      : null;
+
   const factSheet =
     counts && data
       ? buildPrismaFactSheet({
@@ -1311,6 +1456,9 @@ export default function PrismaClient({ project }: { project: Project }) {
                 appraised: appraisalRows.size,
                 included: counts.ftIncluded,
               }
+            : null,
+          extraction: extractionSummary
+            ? { summary: extractionSummary, fields: data.extractionFields }
             : null,
         })
       : null;
@@ -1682,6 +1830,83 @@ export default function PrismaClient({ project }: { project: Project }) {
             </section>
           )}
 
+
+          {extractionStudies && extractionStudies.length > 0 && (
+            <section className={section}>
+              <h2 className="mb-1 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                Characteristics of included studies
+              </h2>
+              <p className="mb-3 text-sm text-zinc-600 print:hidden dark:text-zinc-400">
+                Final extracted values per included study (
+                {MODE_LABELS[extractionMode].toLowerCase()}).
+                {extractionMode === "independent"
+                  ? " A study appears once the team has resolved the independent extractions."
+                  : ""}{" "}
+                {extractionFinal.length} of {extractionStudies.length}{" "}
+                {extractionStudies.length === 1 ? "study" : "studies"}{" "}
+                extracted. The CSV export below holds the same table.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-300 text-left dark:border-zinc-700">
+                      <th className="py-1.5 pr-3 font-medium text-zinc-500 dark:text-zinc-400">
+                        Study
+                      </th>
+                      {data.extractionFields.map((f) => (
+                        <th
+                          key={f.id}
+                          title={f.definition ?? undefined}
+                          className="px-2 py-1.5 font-medium text-zinc-500 dark:text-zinc-400"
+                        >
+                          {f.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {extractionStudies.map(({ record: r, ex }) => (
+                      <tr
+                        key={r.id}
+                        className="border-b border-zinc-100 align-top dark:border-zinc-800"
+                      >
+                        <td
+                          className="whitespace-nowrap py-1.5 pr-3 text-zinc-800 dark:text-zinc-200"
+                          title={r.title}
+                        >
+                          {studyLabel(r.authors, r.year, r.title)}
+                        </td>
+                        {ex.state === "final" ? (
+                          ex.cells.map((c, i) => (
+                            <td
+                              key={i}
+                              className={`px-2 py-1.5 text-zinc-700 dark:text-zinc-300 ${
+                                data.extractionFields[i].kind === "long_text"
+                                  ? "min-w-[16rem]"
+                                  : ""
+                              }`}
+                            >
+                              {formatValue(c) || "—"}
+                            </td>
+                          ))
+                        ) : (
+                          <td
+                            colSpan={data.extractionFields.length}
+                            className="px-2 py-1.5 text-xs italic text-zinc-500 dark:text-zinc-400"
+                          >
+                            {ex.state === "in_progress"
+                              ? "extraction in progress"
+                              : "not extracted yet"}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           <section className={`${section} print:hidden`}>
             <h2 className="mb-1 font-serif text-lg font-semibold text-zinc-900 dark:text-zinc-50">
               Exports
@@ -1735,6 +1960,11 @@ export default function PrismaClient({ project }: { project: Project }) {
               {appraisalRows && appraisalRows.size > 0 && (
                 <button onClick={exportAppraisalCsv} className={exportBtn}>
                   Appraisal ({appraisalRows.size})
+                </button>
+              )}
+              {extractionStudies && extractionFinal.length > 0 && (
+                <button onClick={exportExtractionCsv} className={exportBtn}>
+                  Study characteristics (CSV, {extractionFinal.length})
                 </button>
               )}
             </div>
@@ -1904,6 +2134,54 @@ export default function PrismaClient({ project }: { project: Project }) {
                       prompts={aipassPrompts}
                     />
                   )}
+                </div>
+              )}
+              {extractionSummary && extractionSummary.extracted > 0 && (
+                <div>
+                  <h3 className="font-serif font-semibold text-zinc-900 dark:text-zinc-50">
+                    Data extraction
+                  </h3>
+                  <p>
+                    Following{" "}
+                    <Cite
+                      ids={["kitchenham2007"]}
+                      narrative
+                      location="section 6.4"
+                      projectId={project.id}
+                    />
+                    , data are extracted from each included study on a
+                    form the team defines around its review questions,
+                    with a written definition for every field; information
+                    a report does not give is recorded as not reported
+                    rather than inferred.{" "}
+                    {extractionSummary.pilotStudies
+                      ? `The form was piloted on ${extractionSummary.pilotStudies} ${extractionSummary.pilotStudies === 1 ? "study" : "studies"} and refined before the remaining studies were extracted. `
+                      : ""}
+                    {extractionMode === "single"
+                      ? "One reviewer extracts the data from each study."
+                      : extractionMode === "checker"
+                        ? "One reviewer extracts the data and a second reviewer checks it; every value the checker changes is logged as a correction."
+                        : "Two or more reviewers extract the data independently and cannot see each other's values until they finish; the team then settles a consensus value for each disagreement, every settlement is logged, and agreement before consensus is reported (percentage agreement, and Cohen's or Fleiss' kappa for categorical fields)."}{" "}
+                    The final values form the characteristics table of
+                    the included studies.
+                  </p>
+                  <Sources
+                    projectId={project.id}
+                    ids={[
+                      "kitchenham2007",
+                      "page2021",
+                      ...(data.extractionFields.some((f) =>
+                        STARTER_FORM.some(
+                          (p) => p.source.id === "bandara2015" && p.label === f.label
+                        )
+                      )
+                        ? ["bandara2015"]
+                        : []),
+                      ...(extractionMode === "independent"
+                        ? ["cohen1960", "fleiss1971", "landiskoch1977"]
+                        : []),
+                    ]}
+                  />
                 </div>
               )}
               {appraisalRows && appraisalRows.size > 0 && (

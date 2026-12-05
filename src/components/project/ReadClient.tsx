@@ -24,6 +24,7 @@ import { buildAnchor, findAnchor, snapToWords } from "@/lib/anchors";
 import { cleanQuote } from "@/lib/concepts";
 import ApiKeyInfoModal from "@/components/project/ApiKeyInfoModal";
 import AppraisalCard from "@/components/project/AppraisalCard";
+import ExtractionCard from "@/components/project/ExtractionCard";
 import { systemPrompt, vocabBlock } from "@/lib/aipass";
 import {
   AI_MODELS,
@@ -2127,6 +2128,14 @@ export default function ReadClient({
             />
             {current && (
               <AppraisalCard
+                project={project}
+                userId={userId}
+                recordId={current.id}
+              />
+            )}
+            {current && (
+              <ExtractionCard
+                key={current.id}
                 project={project}
                 userId={userId}
                 recordId={current.id}

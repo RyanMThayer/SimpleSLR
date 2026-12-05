@@ -97,6 +97,11 @@ export type Project = {
   appraisal_independent?: boolean | null;
   /** Quality appraisal on/off; absent before migration 0026 (treated as off). */
   appraisal_enabled?: boolean | null;
+  /** Data extraction on/off, mode and pilot; absent before migration 0044. */
+  extraction_enabled?: boolean | null;
+  extraction_mode?: ExtractionMode | null;
+  extraction_pilot_closed_at?: string | null;
+  extraction_pilot_studies?: number | null;
   inclusion_criteria: string | null;
   exclusion_criteria: string | null;
   include_keywords: string[];
@@ -164,6 +169,67 @@ export type AppraisalNote = {
   appraiser_id: string | null;
   note: string;
   updated_at: string;
+};
+
+/** How a team extracts data (Kitchenham and Charters 2007, 6.4.3). */
+export type ExtractionMode = "single" | "checker" | "independent";
+
+export type ExtractionFieldKind =
+  | "text"
+  | "long_text"
+  | "single"
+  | "multi"
+  | "number"
+  | "yes_no";
+
+export type ExtractionField = {
+  id: string;
+  project_id: string;
+  label: string;
+  definition: string | null;
+  kind: ExtractionFieldKind;
+  options: string[];
+  position: number;
+  created_at: string;
+};
+
+/** A string, a list of strings, a number or a boolean, by field kind. */
+export type ExtractionValueData = string | string[] | number | boolean | null;
+
+export type ExtractionValue = {
+  id: string;
+  project_id: string;
+  record_id: string;
+  field_id: string;
+  /** Null = the team's final value; a uuid = that reviewer's own. */
+  extractor_id: string | null;
+  value: ExtractionValueData;
+  not_reported: boolean;
+  updated_by: string | null;
+  updated_at: string;
+};
+
+export type ExtractionStep = "extracted" | "checked" | "resolved";
+
+export type ExtractionStatus = {
+  id: string;
+  project_id: string;
+  record_id: string;
+  user_id: string;
+  step: ExtractionStep;
+  created_at: string;
+};
+
+export type ExtractionLogEntry = {
+  id: string;
+  project_id: string;
+  record_id: string;
+  field_id: string | null;
+  kind: "correction" | "resolution";
+  before: unknown;
+  after: unknown;
+  changed_by: string | null;
+  changed_at: string;
 };
 
 export type Profile = {
