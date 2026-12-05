@@ -138,7 +138,7 @@ function OwnSchedule({
           Schedule
         </h2>
         <Link
-          href="/dashboard#calendar"
+          href={`/projects/${projectId}/settings#integrations`}
           className="text-xs text-zinc-500 underline underline-offset-2 hover:text-zinc-800 dark:hover:text-zinc-200"
         >
           Show these deadlines in your calendar

@@ -27,7 +27,7 @@ export default function MendeleyHelpPage() {
           </li>
         </ol>
         <p>
-          Only a project owner needs to do this; the whole team can then use it. Then import a folder in Discovery
+          Only a project owner needs to do this; the whole team can then use it. Then import a collection in Discovery
           (see below). A review links to Zotero or Mendeley, not both.
         </p>
       </LegalSection>
@@ -35,13 +35,13 @@ export default function MendeleyHelpPage() {
       <LegalSection heading="From Mendeley to SimpleSLR">
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Import a folder.</b> On the Discovery page, click <i>Import into</i> on a database, choose{" "}
-            <i>From Mendeley</i>, pick a folder and click <b>Load</b>, then <b>Import</b>. Records go through the
+            <b>Import a collection.</b> On the Discovery page, click <i>Import into</i> on a database, choose{" "}
+            <i>From Mendeley</i>, pick a collection and click <b>Load</b>, then <b>Import</b>. Records go through the
             same duplicate check as file imports and count toward that database in the PRISMA diagram.
           </li>
           <li>
-            <b>Keep it in sync.</b> Leave <i>Keep this folder in sync</i> ticked and documents your team adds to that
-            folder later are imported automatically.
+            <b>Keep it in sync.</b> Leave <i>Keep this collection in sync</i> ticked and documents your team adds to that
+            collection later are imported automatically.
           </li>
           <li>
             <b>PDFs.</b> PDFs attached in Mendeley are copied into the reading room for every study that passes
@@ -62,8 +62,11 @@ export default function MendeleyHelpPage() {
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Folders.</b> A <code className={code}>SimpleSLR</code> folder with subfolders for studies that passed
-            title and abstract, were included, or were excluded at either stage.
+            <b>Collections.</b> A <code className={code}>SimpleSLR</code> collection with sub-collections that follow the
+            PRISMA 2020 flow diagram, each holding the records of the next: <i>2 Full texts assessed</i> (passed title
+            and abstract) and <i>3 Studies included</i>. <i>1 Records screened</i> holds every screened record;
+            an owner can leave it out by unticking <i>Also send records excluded at title and abstract</i>. Exclusion
+            reasons are kept as tags.
           </li>
           <li>
             <b>Tags.</b> Decisions (<code className={code}>SLR: included</code> ...), the exclusion reason (
@@ -75,7 +78,7 @@ export default function MendeleyHelpPage() {
             coded study holds its concept codes and excerpts.
           </li>
           <li>
-            SimpleSLR only changes tags that start with &ldquo;SLR&rdquo;, its own folders and its own note. Nothing
+            SimpleSLR only changes tags that start with &ldquo;SLR&rdquo;, its own collections and its own note. Nothing
             else is touched, and nothing is deleted.
           </li>
         </ul>

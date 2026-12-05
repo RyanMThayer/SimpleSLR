@@ -144,9 +144,9 @@ export default function ScheduleEditor({
       {!linked && (
         <p className={hint}>
           Teammates see their own deadlines in Outlook, Google or Apple
-          Calendar by subscribing once on the{" "}
-          <Link href="/dashboard#calendar" className="underline underline-offset-2">
-            dashboard
+          Calendar by subscribing once under{" "}
+          <Link href="#integrations" className="underline underline-offset-2">
+            Integrations &gt; Calendar
           </Link>
           .
         </p>

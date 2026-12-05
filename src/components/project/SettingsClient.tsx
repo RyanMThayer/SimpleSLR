@@ -9,6 +9,7 @@ import { aiEnabled } from "@/lib/projectSettings";
 import AiTransparency from "@/components/project/AiTransparency";
 import AiTermsNotice from "@/components/project/AiTermsNotice";
 import OpenProjectCard from "@/components/project/OpenProjectCard";
+import CalendarFeedCard from "@/components/project/CalendarFeedCard";
 import ZoteroCard from "@/components/project/ZoteroCard";
 import MendeleyCard from "@/components/project/MendeleyCard";
 import ScheduleEditor from "@/components/project/ScheduleEditor";
@@ -765,6 +766,7 @@ export default function SettingsClient({
 
           <section hidden={tab !== "integrations"} aria-label="Integrations">
             <OpenProjectCard project={project} userId={userId} />
+            <CalendarFeedCard projectId={project.id} />
             <ZoteroCard projectId={project.id} userId={userId} />
             <MendeleyCard projectId={project.id} userId={userId} />
           </section>

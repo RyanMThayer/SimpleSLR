@@ -244,6 +244,17 @@ export async function createFolder(m: MClient, name: string, parentId?: string):
   return f.id;
 }
 
+/** Renames a folder in place; its documents stay in it. */
+export async function renameFolder(m: MClient, folderId: string, name: string): Promise<void> {
+  await m.send(
+    "PATCH",
+    `/folders/${encodeURIComponent(folderId)}`,
+    "application/vnd.mendeley-folder-update.1+json",
+    { name },
+    MT.folder
+  );
+}
+
 export async function addToFolder(m: MClient, folderId: string, documentId: string): Promise<void> {
   await m.send("POST", `/folders/${encodeURIComponent(folderId)}/documents`, MT.document, { id: documentId });
 }
